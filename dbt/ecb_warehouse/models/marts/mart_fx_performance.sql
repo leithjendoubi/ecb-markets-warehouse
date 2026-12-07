@@ -1,6 +1,6 @@
 -- Grain: currency x month (Q1). Rates are foreign currency per 1 EUR: a positive change means the euro
 -- strengthened against that currency. MTD = vs previous month-end, YTD = vs previous year-end.
--- Rates are averaged / compared, never summed.
+-- Rates are averaged / compared, never summed. Volatility is also shown annualised (x sqrt(252) trading days).
 with monthly as (
     select
         currency_code,
@@ -75,7 +75,8 @@ select
             then round((r.month_end_rate_per_eur / r.prev_month_end_rate - 1) * 100, 4)
     end as mtd_change_pct,
     round((r.month_end_rate_per_eur / y.year_end_rate - 1) * 100, 4) as ytd_change_pct,
-    r.month_end_vol_30d_pct
+    r.month_end_vol_30d_pct,
+    round(r.month_end_vol_30d_pct * sqrt(cast(252 as numeric)), 4) as month_end_vol_30d_annualised_pct
 from with_refs as r
 left join year_end as y
     on

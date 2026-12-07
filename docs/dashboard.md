@@ -1,7 +1,7 @@
 # Metabase dashboard: "ECB Markets Warehouse"
 
-FR-10. One dashboard answering Q1-Q4 (spec §2). Every card is a native SQL question on the `marts` schema,
-run by the read-only user `WAREHOUSE_RO_USER` (it cannot read `raw`, `staging` or `ops`).
+One dashboard answering the four business questions Q1-Q4. Every card is a native SQL question on the
+`marts` schema, run by the read-only user `WAREHOUSE_RO_USER` (it cannot read `raw`, `staging` or `ops`).
 
 This file is the **single source** of the dashboard: `scripts/metabase_setup.py` (`make dashboard`) parses each
 `###` card below (its `card:` settings comment and its SQL block) and creates or updates the questions and the
@@ -41,25 +41,23 @@ order by full_date
 ```
 
 ### Q1.3 Latest rates and 30-day volatility
-<!-- card: display=table row=6 col=0 w=12 h=7 -->
+<!-- card: display=table row=6 col=0 w=12 h=9 -->
 ```sql
+-- Volatility annualised with the square root of 252 trading days, as FX desks quote it.
 select
-    c.currency_name,
     f.currency_code,
-    f.full_date as rate_date,
     f.rate_per_eur,
-    f.daily_return_pct,
-    f.vol_30d_pct
+    round(f.daily_return_pct, 2) as daily_return_pct,
+    round(f.vol_30d_pct * sqrt(cast(252 as numeric)), 2) as vol_30d_annualised_pct
 from marts.fct_fx_rate_daily as f
-inner join marts.dim_currency as c on f.currency_sk = c.currency_sk
 where f.full_date = (select max(m.full_date) from marts.fct_fx_rate_daily as m)
-order by f.vol_30d_pct desc
+order by vol_30d_annualised_pct desc
 ```
 
 ## Q2: How do ECB policy-rate decisions line up with EUR STR and FX moves?
 
 ### Q2.1 ECB key rates (week end) and EUR STR (weekly average) since 2019-10 (%)
-<!-- card: display=line x=week_start y=dfr_pct,mro_pct,mlf_pct,avg_estr_pct row=6 col=12 w=12 h=7 -->
+<!-- card: display=line x=week_start y=dfr_pct,mro_pct,mlf_pct,avg_estr_pct row=6 col=12 w=12 h=9 -->
 ```sql
 -- Weekly, not daily: Metabase shows at most 2,000 rows per question.
 select
@@ -76,7 +74,7 @@ order by week_start
 ```
 
 ### Q2.2 Each key-rate change: EUR STR before/after and EUR/USD 5 working days later
-<!-- card: display=table row=13 col=0 w=24 h=6 -->
+<!-- card: display=table row=15 col=0 w=24 h=6 -->
 ```sql
 with changes as (
     select
@@ -116,7 +114,7 @@ order by c.full_date desc
 ## Q3: What is euro-area inflation doing; what is the real EUR STR?
 
 ### Q3.1 HICP inflation, EUR STR and real EUR STR, monthly since 2015 (%)
-<!-- card: display=line x=month_start y=hicp_yoy_pct,avg_estr_pct,real_estr_pct,dfr_month_end_pct row=19 col=0 w=16 h=7 -->
+<!-- card: display=line x=month_start y=hicp_yoy_pct,avg_estr_pct,real_estr_pct,dfr_month_end_pct row=21 col=0 w=16 h=7 -->
 ```sql
 select
     month_start,
@@ -130,7 +128,7 @@ order by month_start
 ```
 
 ### Q3.2 Latest month
-<!-- card: display=table row=19 col=16 w=8 h=7 -->
+<!-- card: display=table row=21 col=16 w=8 h=7 -->
 ```sql
 select
     month_start,
@@ -146,9 +144,10 @@ limit 6
 
 ## Q4: Is today's data complete and fresh?
 
-### Q4.1 Hours since the newest ECB reference rate was published
-<!-- card: display=scalar row=26 col=0 w=6 h=6 -->
+### Q4.1 Hours since latest rate
+<!-- card: display=scalar row=28 col=0 w=8 h=6 -->
 ```sql
+-- Hours since the newest ECB reference rate was published (16:00 Berlin on its date).
 select
     round(
         cast(extract(epoch from now() - ((max(full_date) + time '16:00') at time zone 'Europe/Berlin')) / 3600 as numeric),
@@ -158,7 +157,7 @@ from marts.fct_fx_rate_daily
 ```
 
 ### Q4.2 Pipeline health per dataset
-<!-- card: display=table row=26 col=6 w=18 h=6 -->
+<!-- card: display=table row=28 col=8 w=16 h=6 -->
 ```sql
 select
     dataset,

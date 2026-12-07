@@ -203,6 +203,8 @@ models:
         description: Percent change vs the previous year-end rate (NULL in the first year).
       - name: month_end_vol_30d_pct
         description: 30-day volatility (daily, not annualised) on last_rate_date.
+      - name: month_end_vol_30d_annualised_pct
+        description: month_end_vol_30d_pct annualised with the square root of 252 trading days.
 
   - name: mart_pipeline_health
     description: >
