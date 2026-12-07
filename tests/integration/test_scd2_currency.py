@@ -1,4 +1,4 @@
-"""M4 check: a change in seeds/currency_reference.csv creates a new SCD2 version in dim_currency.
+"""A change in seeds/currency_reference.csv creates a new SCD2 version in dim_currency.
 
 Runs dbt (host install, same pins as the image) on a temp copy of the project, building into throwaway
 schemas via DBT_SCHEMA_PREFIX, so the real warehouse history is untouched. Needs Postgres (make up / CI).
@@ -69,5 +69,5 @@ def test_seed_change_creates_new_scd2_version(project):
     assert _versions(prefix, "SEK") == [(1, "active", False, False), (2, "discontinued", True, True)]
     assert _versions(prefix, "USD") == [(1, "active", True, True)]  # unchanged rows keep one version
 
-    # spec §7 dim tests (one current per currency, no overlaps) still pass
+    # the dimension tests (one current per currency, no overlaps) still pass
     _dbt(path, "test", *selector, "--indirect-selection", "cautious")

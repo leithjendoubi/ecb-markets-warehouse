@@ -1,8 +1,8 @@
-"""Load one landed file from S3 into Postgres raw.<dataset> (FR-04) and log it (FR-09).
+"""Load one landed file from S3 into Postgres raw.<dataset> and log it in ops.pipeline_runs.
 
 Idempotent per load_id: inside ONE transaction we delete the load_id's rows, COPY the file's rows and write the
 ops.pipeline_runs row. Re-running a load_id therefore yields exactly the same raw rows. The watermark is
-advanced only after that transaction committed (FR-02).
+advanced only after that transaction committed.
 """
 
 from __future__ import annotations

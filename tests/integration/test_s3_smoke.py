@@ -1,4 +1,4 @@
-"""M1 check: boto3 can upload to / read from SeaweedFS on :8333. Needs `make up`."""
+"""Smoke test: boto3 can upload to / read from SeaweedFS on :8333. Needs `make up`."""
 
 import uuid
 

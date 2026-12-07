@@ -1,7 +1,7 @@
-"""Extract one dataset from the ECB API and land the response unchanged in S3 (FR-01..FR-03).
+"""Extract one dataset from the ECB API and land the response unchanged in S3.
 
 Modes
-- full:        no watermark yet -> startPeriod=config start (first run = full backfill, FR-02)
+- full:        no watermark yet -> startPeriod=config start (first run = full history)
 - incremental: watermark exists -> updatedAfter=watermark (only changed observations)
 - backfill:    explicit start/end (manual DAG params) -> startPeriod/endPeriod; watermark untouched
 

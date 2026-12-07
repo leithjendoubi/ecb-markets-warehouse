@@ -6,7 +6,7 @@ from ecb_ingest.parsing import FormatError, parse_csv, select_columns
 FIXTURE_FOR = {"exr": "exr_sample.csv", "est": "est_sample.csv", "fm": "fm_sample.csv", "hicp": "hicp_sample.csv"}
 
 
-def test_config_has_the_four_spec_datasets():
+def test_config_has_the_four_datasets():
     cfg = load_config()
     assert set(cfg) == {"exr", "est", "fm", "hicp"}
     assert cfg["exr"].key == "D.USD+GBP+CHF+JPY+CNY+SEK+NOK+PLN+CAD+AUD.EUR.SP00.A"

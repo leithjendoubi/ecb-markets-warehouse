@@ -1,9 +1,8 @@
 # 0008: Incremental facts: delete+insert with look-back and a window buffer
 
-**Context.** Spec §3/§5: incremental facts with a 7-day look-back for ECB revisions; spec §7 requires full
-refresh and incremental runs to produce the same checksum. Window functions (previous rate, 30-day
-volatility, forward fill, month-on-month change) give different answers if an incremental run only reads the
-last 7 days.
+**Context.** Facts are incremental with a 7-day look-back for ECB revisions, and a full refresh must give the
+same checksum as incremental runs. Window functions (previous rate, 30-day volatility, forward fill,
+month-on-month change) give different answers if an incremental run only reads the last 7 days.
 
 **Decision.**
 - Strategy `delete+insert` on the fact grain (`currency_code, full_date`; `full_date`; `month_start`).

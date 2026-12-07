@@ -1,4 +1,4 @@
-"""Structure tests for the ecb_daily DAG (FR-08).
+"""Structure tests for the ecb_daily DAG.
 
 Airflow does not run on Windows, so these run inside the Airflow container:  make dag-test
 (plain asserts, no pytest needed there). On the host, tests/conftest.py skips this folder if Airflow is absent.

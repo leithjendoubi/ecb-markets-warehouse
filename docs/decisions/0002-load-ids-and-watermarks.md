@@ -1,9 +1,9 @@
 # 0002: Load ids, immutable landing and watermarks
 
-**Context.** Spec §3/§4 and FR-02..04: incremental via `updatedAfter`, a per-dataset watermark in
-`_state/watermarks.json` advanced only after a successful load, raw files never overwritten, loads idempotent
-per `load_id`. A naive deterministic load id per day breaks with incremental extraction: the second run of a
-day fetches nothing, and delete+insert of an empty file would wipe the first run's rows.
+**Context.** Extraction is incremental via `updatedAfter`, with a per-dataset watermark in
+`_state/watermarks.json` that moves only after a successful load. Raw files are never overwritten and loads must
+be idempotent per `load_id`. A naive deterministic load id per day breaks with incremental extraction: the
+second run of a day fetches nothing, and delete+insert of an empty file would wipe the first run's rows.
 
 **Decision.**
 - `full` (no watermark) and `incremental` loads get a unique id `{dataset}-{mode}-{UTC yyyymmddThhmmssZ}`;

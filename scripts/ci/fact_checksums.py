@@ -1,5 +1,5 @@
-"""Print row counts + checksums of all fact tables (scripts/fact_checksums.sql) and the spec query
-(scripts/checksum.sql). Used by CI to compare incremental vs full-refresh builds."""
+"""Print row counts + checksums of all fact tables (scripts/fact_checksums.sql) and the reference
+query (scripts/checksum.sql). Used by CI to compare incremental vs full-refresh builds."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Load and validate config.yaml (FR-01: config-driven extraction)."""
+"""Load and validate config.yaml (which datasets to extract and how to map their columns)."""
 
 from __future__ import annotations
 

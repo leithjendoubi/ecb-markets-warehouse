@@ -1,4 +1,4 @@
--- Spec §7 (error): rows loaded > 0 on working days. For every TARGET business day on which at least one
+-- Error: rows loaded > 0 on working days. For every TARGET business day on which at least one
 -- normal (full/incremental) EXR load ran after the 16:00 CET publication time, the EXR loads of that day
 -- must have loaded rows. Earlier runs and backfills are ignored: before 16:00 "no data" is legitimate.
 with exr_runs as (

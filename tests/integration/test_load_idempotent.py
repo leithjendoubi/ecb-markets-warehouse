@@ -1,4 +1,4 @@
-"""Integration (spec §7): load the same fixture twice -> identical counts and checksum.
+"""Integration: load the same fixture twice -> identical counts and checksum.
 
 Runs against the warehouse Postgres (make up, or the CI service) in a throwaway schema; S3 and the API are
 replaced by the offline fakes, so no live API call is made.

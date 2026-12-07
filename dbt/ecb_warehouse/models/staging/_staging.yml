@@ -4,7 +4,7 @@ models:
   - name: stg_ecb__exr
     description: >
       ECB euro foreign exchange reference rates, one row per currency per ECB working day. Latest version per
-      (series_key, time_period) across all loads (FR-05). Rates are units of foreign currency per 1 EUR and
+      (series_key, time_period) across all loads. Rates are units of foreign currency per 1 EUR and
       are non-additive: never sum them.
     data_tests:
       - unique_combination:

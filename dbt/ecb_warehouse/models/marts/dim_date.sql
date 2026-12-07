@@ -1,7 +1,7 @@
 -- Calendar dimension 1999-01-01 .. 2030-12-31 (full rebuild).
 -- TARGET closing days (the ECB publishes no reference rates): 1 Jan, Good Friday, Easter Monday, 1 May,
 -- 25 and 26 Dec. Easter Sunday uses the anonymous Gregorian algorithm (Meeus/Jones/Butcher).
--- is_ecb_working_day comes from the EXR data itself (spec §5); is_target_business_day from the calendar.
+-- is_ecb_working_day comes from the EXR data itself; is_target_business_day from the calendar.
 with days as (
     select cast(gs.d as date) as full_date
     from generate_series(date '1999-01-01', date '2030-12-31', interval '1 day') as gs (d)

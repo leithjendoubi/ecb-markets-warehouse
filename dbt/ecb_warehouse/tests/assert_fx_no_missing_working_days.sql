@@ -1,6 +1,6 @@
 {{ config(severity='warn') }}
 
--- Spec §7 (warn): no missing ECB working day for active currencies. Expected days = TARGET business days
+-- Warn: no missing ECB working day for active currencies. Expected days = TARGET business days
 -- (calendar, ADR 0004) between the first and last loaded FX date; a row = a currency/day without a rate.
 with bounds as (
     select

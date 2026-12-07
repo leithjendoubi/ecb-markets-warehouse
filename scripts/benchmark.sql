@@ -1,4 +1,4 @@
--- Run-time statistics, computed only from ops.pipeline_runs (no invented numbers).
+-- Run-time statistics, computed from ops.pipeline_runs.
 -- A "daily run" = one fully successful incremental DAG run (dataset = 'all' row written by the last task),
 -- measured from DAG start to the end of dbt source freshness. Full loads and backfills are excluded.
 with dag_runs as (

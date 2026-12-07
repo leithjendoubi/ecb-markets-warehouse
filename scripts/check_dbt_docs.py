@@ -1,4 +1,4 @@
-"""Fail if the dbt project is not fully documented or has broken lineage (M5 "lineage complete").
+"""Fail if the dbt project is not fully documented or has broken lineage.
 
 Reads target/manifest.json and target/catalog.json (from `dbt docs generate`) and checks that
 - every model, seed, snapshot and source has a description,

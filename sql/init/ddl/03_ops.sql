@@ -1,4 +1,4 @@
--- Pipeline run log (FR-09). One row per load attempt (dataset = exr|est|fm|hicp) and one row per fully
+-- Pipeline run log. One row per load attempt (dataset = exr|est|fm|hicp) and one row per fully
 -- successful DAG run (dataset = 'all', mode = 'dag_run'), written by the last DAG task.
 -- Idempotent: safe to re-run (make migrate).
 create table if not exists ops.pipeline_runs (

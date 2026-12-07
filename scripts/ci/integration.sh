@@ -28,7 +28,7 @@ echo "::group::docs + lineage check"
 "$PY" scripts/check_dbt_docs.py "$DBT_TARGET_PATH"
 echo "::endgroup::"
 
-echo "::group::full refresh == incremental (spec §7)"
+echo "::group::full refresh == incremental"
 q() { "$PY" scripts/ci/fact_checksums.py; }
 before="$(q)"
 "${DBT[@]}" build --project-dir "$P" --full-refresh --quiet

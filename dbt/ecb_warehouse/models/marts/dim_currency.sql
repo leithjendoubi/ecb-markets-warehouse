@@ -1,4 +1,4 @@
--- SCD Type 2 currency dimension built from the snapshot of seeds/currency_reference.csv (FR-07).
+-- SCD Type 2 currency dimension built from the snapshot of seeds/currency_reference.csv.
 -- The first version of each currency is back-dated to 1999-01-01 so historical facts resolve to it;
 -- later versions start when the snapshot detected the change. valid_to is exclusive.
 with snap as (

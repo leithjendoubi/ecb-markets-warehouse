@@ -1,4 +1,4 @@
-# Datasets pulled from the ECB Data Portal (spec §3). Keys verified against the live API on 2026-11-24
+# Datasets pulled from the ECB Data Portal. Keys checked against the live API on 2026-11-24
 # (responses saved in tests/fixtures/). `+` joins several values in one key position.
 #
 # columns: CSV column (exactly as the API returns it) -> raw.<table> column. Only these columns are loaded

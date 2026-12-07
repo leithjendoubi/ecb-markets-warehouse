@@ -1,4 +1,4 @@
--- Spec §7 (error): exactly one is_current row per currency that is still in the seed.
+-- Error: exactly one is_current row per currency that is still in the seed.
 with seeded as (
     select currency_code
     from {{ ref('currency_reference') }}

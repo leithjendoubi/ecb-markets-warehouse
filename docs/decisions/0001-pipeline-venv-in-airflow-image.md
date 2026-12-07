@@ -1,7 +1,7 @@
 # 0001: Pipeline code runs in its own venv inside the Airflow image
 
 **Context.** Airflow 3.4 ships with its own constraint set (boto3, httpx, ...). dbt-core 1.12 and our pinned
-ingestion dependencies (project rule: pin exact versions) would fight those constraints if installed into Airflow's
+ingestion dependencies (pinned to exact versions) would fight those constraints if installed into Airflow's
 environment, and the host tests should run against the same versions as production.
 
 **Decision.** `airflow/Dockerfile` creates `/opt/pipeline-venv` from `pyproject.toml` (the single source of pins).

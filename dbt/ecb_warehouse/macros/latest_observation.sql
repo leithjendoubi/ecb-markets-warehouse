@@ -1,5 +1,5 @@
 {#
-  Keep the latest version of each observation (FR-05). Raw keeps every load (incl. ECB revisions);
+  Keep the latest version of each observation. Raw keeps every load (incl. ECB revisions);
   the newest extraction wins, ties broken by ingestion time and load_id.
 #}
 {% macro latest_observation(source_relation) -%}

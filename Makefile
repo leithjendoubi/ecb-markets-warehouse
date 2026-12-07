@@ -123,7 +123,7 @@ backfill:
 	$(if $(END),,$(error usage: make backfill START=YYYY-MM-DD END=YYYY-MM-DD))
 	$(AF) bash /opt/project/scripts/run_dag.sh "{\"start\": \"$(START)\", \"end\": \"$(END)\"}"
 
-## Idempotency proof (spec §7): row count + checksum of fct_fx_rate_daily.
+## Idempotency proof: row count + checksum of fct_fx_rate_daily.
 checksum:
 	$(PSQL) -f /opt/scripts/checksum.sql
 

@@ -1,5 +1,5 @@
--- Row count + checksum of every fact table (full refresh vs incremental proof, spec §7).
--- fct_fx_rate_daily uses the exact spec query in scripts/checksum.sql; this adds every computed column.
+-- Row count + checksum of every fact table (full refresh vs incremental proof).
+-- fct_fx_rate_daily uses the same query as scripts/checksum.sql; this adds every computed column.
 with fx as (
     select
         'fct_fx_rate_daily' as model_name,

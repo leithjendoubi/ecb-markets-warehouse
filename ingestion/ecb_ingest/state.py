@@ -1,7 +1,7 @@
-"""Per-dataset watermarks stored in S3 at `_state/watermarks.json` (spec §4).
+"""Per-dataset watermarks stored in S3 at `_state/watermarks.json`.
 
 The watermark is the `updatedAfter` value for the next incremental request. It is advanced only after a
-successful load (FR-02) and only forward. Concurrency: the DAG serialises load tasks and allows one active
+successful load and only forward. Concurrency: the DAG serialises load tasks and allows one active
 run, so read-modify-write of the single JSON document is safe (docs/decisions/0002-load-ids-and-watermarks.md).
 """
 

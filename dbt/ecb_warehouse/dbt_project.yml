@@ -11,7 +11,7 @@ macro-paths: ["macros"]
 clean-targets: ["target", "logs"]
 
 vars:
-  # Incremental facts re-process the last N days to pick up ECB revisions (spec §3: 7-day look-back).
+  # Incremental facts re-process the last N days to pick up ECB revisions.
   lookback_days: 7
   # Extra history read on incremental runs so window functions (previous rate, 30-day volatility,
   # forward fill) see the same rows as a full refresh.

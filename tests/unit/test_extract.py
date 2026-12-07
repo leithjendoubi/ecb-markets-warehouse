@@ -54,7 +54,7 @@ def test_first_run_is_full_load_and_lands_bytes_unchanged(exr, store, fixture_by
     assert m.mode == "full"
     assert m.load_id == "exr-full-20261124T170500Z"
     assert m.s3_key == "raw/ecb/exr/ingestion_date=2026-11-24/exr-full-20261124T170500Z.csv"
-    assert store.get_bytes(m.s3_key) == fixture_bytes("exr_sample.csv")  # unchanged (FR-03)
+    assert store.get_bytes(m.s3_key) == fixture_bytes("exr_sample.csv")  # landed byte-for-byte
     assert m.rows_extracted == 110
     assert m.watermark_before is None and m.watermark_candidate == NOW.isoformat()
     q = api.last_query()

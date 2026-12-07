@@ -1,4 +1,4 @@
-"""ecb_daily: ECB Data Portal -> S3 raw -> Postgres raw.* -> dbt build -> source freshness (spec §4, FR-08).
+"""ecb_daily: ECB Data Portal -> S3 raw -> Postgres raw.* -> dbt build -> source freshness.
 
 Schedule: Mon-Fri 18:00 Europe/Berlin (ECB reference rates are published around 16:00 CET).
 Normal run:  incremental per dataset (updatedAfter = watermark; first run = full history).

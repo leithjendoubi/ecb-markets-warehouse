@@ -1,4 +1,4 @@
--- Idempotency proof (spec §7): identical output before and after a re-run / backfill / full refresh.
+-- Idempotency proof: identical output before and after a re-run / backfill / full refresh.
 select
     count(*) as n,
     md5(
