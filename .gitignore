@@ -24,6 +24,3 @@ airflow/logs/
 Thumbs.db
 .idea/
 .vscode/
-
-# source PDFs (docs/spec.md is the canonical spec)
-/*.pdf

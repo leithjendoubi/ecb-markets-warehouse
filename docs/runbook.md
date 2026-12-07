@@ -1,6 +1,6 @@
 # Runbook
 
-Operational notes for the local stack. Spec: `docs/spec.md`.
+How to run, operate and debug the local stack.
 
 ## Prerequisites
 - Docker Desktop (WSL2 backend). Seven long-running containers incl. Metabase (JVM capped by `JAVA_OPTS=-Xmx1g`);
@@ -53,7 +53,7 @@ Metabase connects to `warehouse` as the read-only user `WAREHOUSE_RO_USER`, whic
 | Normal run now | `make trigger` |
 | Backfill a range (watermarks untouched) | `make backfill START=2024-01-01 END=2024-12-31` |
 | Rebuild all dbt models from raw | `docker compose exec airflow-scheduler bash -c "cd /opt/project/dbt/ecb_warehouse && /opt/pipeline-venv/bin/dbt build --full-refresh"` |
-| Idempotency proof | `make checksum` (spec query) |
+| Idempotency proof | `make checksum` (row count + checksum of `fct_fx_rate_daily`) |
 | Docs + lineage check | `make docs-check` |
 | Run-time statistics | `make benchmark` (from ops.pipeline_runs) |
 
@@ -62,6 +62,21 @@ Metabase connects to `warehouse` as the read-only user `WAREHOUSE_RO_USER`, whic
   (`dbt build` = seed + snapshot + models) creates the new version (ADR 0006).
 - To restart incremental extraction from scratch for one dataset, remove its entry from
   `s3://$S3_BUCKET/_state/watermarks.json`; the next run is a full load.
+
+### Add a currency
+Extraction is incremental, so the history of a new currency only arrives with a full reload of EXR:
+1. Add the ISO code to the EXR `key` in `ingestion/ecb_ingest/config.yaml`.
+2. Add a row to `dbt/ecb_warehouse/seeds/currency_reference.csv` and add the code to the `accepted_values`
+   test of `currency_code` in `dbt/ecb_warehouse/models/staging/_staging.yml`.
+3. Remove the `exr` entry from `s3://$S3_BUCKET/_state/watermarks.json`, then `make trigger` (full EXR load).
+4. Rebuild the facts once with `dbt build --full-refresh` (command above): an incremental run only rewrites
+   the last 7 days, so the older history of the new currency would never reach `fct_fx_rate_daily`.
+
+### When a load fails
+`dbt build` only runs when all four loads succeeded. If a dataset still fails after its retries, the marts keep
+the previous run's state instead of mixing fresh and stale data, and the failed load is logged in
+`ops.pipeline_runs` (`status = 'failed'`, with the error). Fix the cause and run `make trigger`: the watermark of
+the failed dataset did not move, so the next run fetches everything it missed.
 
 ## Dashboard
 - `make dashboard`: creates the Metabase admin (`METABASE_ADMIN_EMAIL`/`_PASSWORD`) on first run, connects
