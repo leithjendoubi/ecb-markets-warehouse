@@ -87,3 +87,9 @@ Tests marked `stack` (S3 smoke test) need the full compose stack and are not run
 ## pre-commit
 `pre-commit install` once; hooks: whitespace/EOF/YAML/JSON, large files, private keys, ruff, sqlfluff, and a guard
 that refuses to commit `.env`. `tests/fixtures/` is excluded (real API responses are kept byte-for-byte).
+
+## Public dashboard page (GitHub Pages)
+- `make site`: builds `docs/site/index.html` from the marts as the read-only user (inside the stack; includes
+  `dbt parse` so the test count is current). Commit the file to publish it; GitHub Pages serves `main` / `docs`.
+- `make site-screenshots`: `docs/img/site-desktop.png` (1280 px) and `docs/img/site-mobile.png` (390 px).
+- The page is a snapshot: refresh it after a DAG run with `make site` and a commit.

@@ -2,6 +2,11 @@
 
 [![CI](https://github.com/leithjendoubi/ecb-markets-warehouse/actions/workflows/ci.yml/badge.svg)](https://github.com/leithjendoubi/ecb-markets-warehouse/actions/workflows/ci.yml)
 
+**Live dashboard: [ECB Markets Monitor](https://leithjendoubi.github.io/ecb-markets-warehouse/site/)**: a
+public, read-only page built from the warehouse marts (no installation needed).
+
+[![ECB Markets Monitor](docs/img/site-desktop.png)](https://leithjendoubi.github.io/ecb-markets-warehouse/site/)
+
 **One trusted daily view of euro exchange rates, ECB policy rates, the euro short-term rate (€STR) and euro-area
 inflation**, the numbers a treasury or FX-risk team checks every morning. Official ECB statistics are pulled
 **incrementally**, landed **unchanged** in S3-compatible storage, loaded **idempotently** into PostgreSQL and
@@ -60,7 +65,8 @@ Then open **Metabase** at http://localhost:3000 (login `METABASE_ADMIN_EMAIL` / 
 `.env`) → dashboard "ECB Markets Warehouse", and **Airflow** at http://localhost:8080 (`AIRFLOW_ADMIN_USER` /
 `AIRFLOW_ADMIN_PASSWORD`). The DAG is now unpaused and runs Mon-Fri at 18:00 Europe/Berlin.
 
-Other commands: `make backfill START=2024-01-01 END=2024-12-31` · `make dbt-build` · `make psql` ·
+Other commands: `make site` (rebuild the public page) · `make backfill START=2024-01-01 END=2024-12-31` ·
+`make dbt-build` · `make psql` ·
 `make checksum` · `make benchmark` · `make logs` · `make down` (keep data) · `make clean` (delete volumes).
 For development (tests, lint) on the host: `make venv` then `make test` / `make lint` / `make test-integration`.
 
@@ -134,12 +140,19 @@ Layers: `raw` (text, every load kept) → `staging` views (typed, latest version
 → `intermediate` pivots → `marts`. FX rates are foreign currency per 1 EUR and **non-additive**: they are
 averaged or compared, never summed. Every model and column is documented (`make docs-check`).
 
-## Dashboard
+## Dashboards
+
+**Public page** ([live](https://leithjendoubi.github.io/ecb-markets-warehouse/site/), screenshot at the top):
+one self-contained HTML file (inline CSS, JS, SVG charts and data; no CDN, no chart library) built by
+`make site` from the `marts` schema with the read-only user and published by GitHub Pages from `docs/site/`
+(ADR 0009, [design spec](docs/dashboard-redesign.md)). Headline figures, then Currencies, Interest rates,
+Inflation and Data freshness; plain-English labels and units on every value. Lighthouse (desktop):
+performance 100, accessibility 100. Mobile view: [docs/img/site-mobile.png](docs/img/site-mobile.png).
+
+**Metabase** (local, interactive): the same questions as 14 native-SQL cards defined in
+[docs/dashboard.md](docs/dashboard.md) and created by `make dashboard` through the Metabase API.
 
 ![Metabase dashboard](docs/img/dashboard.png)
-
-Nine native-SQL cards, all on `marts`, defined in [docs/dashboard.md](docs/dashboard.md) and created by
-`make dashboard` through the Metabase API (screenshot: `make dashboard-screenshot`).
 
 ## Design decisions
 
@@ -153,6 +166,7 @@ Nine native-SQL cards, all on `marts`, defined in [docs/dashboard.md](docs/dashb
 | [0006](docs/decisions/0006-scd2-currency-dimension.md) | SCD2 currency dimension from a seed snapshot, first version back-dated |
 | [0007](docs/decisions/0007-policy-rate-forward-fill.md) | Bounded forward fill; MRO stays NULL during the 2000-2008 variable-rate tenders |
 | [0008](docs/decisions/0008-incremental-facts.md) | Incremental facts read a window buffer so they equal a full refresh |
+| [0009](docs/decisions/0009-public-static-dashboard.md) | Public dashboard as a static page on GitHub Pages, built from the marts |
 
 ## Data quality
 
@@ -167,10 +181,11 @@ Nine native-SQL cards, all on `marts`, defined in [docs/dashboard.md](docs/dashb
 | Fact | `abs(daily_return_pct) < 10` | warn |
 | Pipeline | rows loaded > 0 on working days (runs after publication) | error |
 
-`dbt build` on the full history: **PASS=114, WARN=1, ERROR=0** (115 nodes). The one warning is real: CHF on
+`dbt build` on the full history: **PASS=115, WARN=1, ERROR=0** (116 nodes). The one warning is real: CHF on
 2015-01-15 moved −14.40 % when the Swiss National Bank removed the EUR/CHF floor.
-Python: 52 offline unit tests (fixtures, mock HTTP transport, in-memory S3), 6 integration tests (Postgres;
-loader idempotency, rollback, SCD2), 5 Airflow DAG structure tests. Unit tests never call the live API.
+Python: 90 offline unit tests (fixtures, mock HTTP transport, in-memory S3, page data contract), 10 integration
+tests (Postgres; loader idempotency, rollback, SCD2, public page built from the marts), 5 Airflow DAG structure
+tests. Unit tests never call the live API.
 
 ## Idempotency proof
 
@@ -187,11 +202,12 @@ All numbers below were produced on 2026-11-24 by the scripts named (details in [
 
 ## Run time
 
-`make benchmark` (`scripts/benchmark.sql` on `ops.pipeline_runs`): median **27.9 s** (min 26.0 s, max 35.0 s)
+`make benchmark` (`scripts/benchmark.sql` on `ops.pipeline_runs`): median **27.9 s** (min 26.0 s, max 61.4 s)
 over the 5 most recent incremental DAG runs, from DAG start to the end of source freshness. Measured on
-2026-11-24 14:11–14:14 UTC on a Windows 11 laptop (Docker Desktop); these were manually triggered runs on one
-day that found no new observations, so they measure the fixed cost of a daily run (API checks, loads, `dbt build`
-of 115 nodes, freshness), not scheduled 18:00 runs.
+2026-11-24 between 14:12 and 15:06 UTC on a Windows 11 laptop (Docker Desktop); these were runs triggered on one
+day, mostly finding no new observations, so they measure the fixed cost of a daily run (API checks, loads,
+`dbt build`, freshness), not scheduled 18:00 runs. The page footer shows the same figure from
+`marts.mart_pipeline_run_stats`.
 
 ## What I would change in production
 

@@ -12,7 +12,7 @@ DBT=(dbt --no-use-colors)
 P=dbt/ecb_warehouse
 
 echo "::group::pytest integration (loader idempotency, SCD2 snapshot)"
-"$PY" -m pytest -m "integration and not stack" -q
+"$PY" -m pytest -m "integration and not stack and not site" -q
 echo "::endgroup::"
 
 echo "::group::load real ECB fixtures into raw.* (extract -> fake S3 -> load)"
@@ -21,6 +21,10 @@ echo "::endgroup::"
 
 echo "::group::dbt build (seed, snapshot, models, all tests)"
 "${DBT[@]}" build --project-dir "$P"
+echo "::endgroup::"
+
+echo "::group::public dashboard page from the fixture marts (build_site.py, read-only user)"
+"$PY" -m pytest -m site -q
 echo "::endgroup::"
 
 echo "::group::docs + lineage check"

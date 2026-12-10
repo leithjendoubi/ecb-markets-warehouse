@@ -4,8 +4,10 @@
     python scripts/metabase_setup.py --public   # also enable a public link (used for the screenshot)
 
 Steps: first-run setup (admin user from .env) -> warehouse connection as the read-only user (marts only)
--> one native SQL question per `###` card in docs/dashboard.md -> dashboard layout -> run every card once
-and fail if any query errors. Prints the dashboard URL (and the public URL with --public) on the last line.
+-> one native SQL question per `###` card in docs/dashboard.md (titles, column names, units and colours from
+its JSON settings) -> section text cards -> dashboard layout -> run every card once and fail if any query
+errors -> archive questions that are no longer defined. Prints the dashboard URL (and the public URL with
+--public) on the last line.
 """
 
 from __future__ import annotations
@@ -22,12 +24,14 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 DASHBOARD_MD = ROOT / "docs/dashboard.md"
-DASHBOARD_NAME = "ECB Markets Warehouse"
+DASHBOARD_NAME = "ECB Markets Monitor"
+LEGACY_NAMES = ("ECB Markets Warehouse",)  # earlier name; renamed in place so the dashboard id stays stable
 DATABASE_NAME = "ECB Warehouse (marts)"
 
 _CARD = re.compile(
-    r"^###\s+(?P<name>.+?)\s*\n<!--\s*card:\s*(?P<meta>.*?)\s*-->\s*\n```sql\n(?P<sql>.*?)```", re.M | re.S
+    r"^###\s+(?P<name>.+?)\s*\n<!--\s*card:\s*(?P<meta>\{.*?\})\s*-->\s*\n```sql\n(?P<sql>.*?)```", re.M | re.S
 )
+_TEXT = re.compile(r"<!--\s*text:\s*(?P<meta>\{.*?\})\s*-->", re.S)
 
 
 @dataclass
@@ -41,34 +45,83 @@ class Card:
     col: int = 0
     w: int = 12
     h: int = 6
+    columns: dict[str, dict] = field(default_factory=dict)  # column -> {title, decimals, suffix, prefix}
+    colors: dict[str, str] = field(default_factory=dict)
 
     def visualization_settings(self) -> dict:
-        if self.display in {"line", "bar"} and self.x:
-            settings: dict = {"graph.dimensions": [self.x], "graph.metrics": self.y}
+        settings: dict = {}
+        column_settings = {}
+        for col, spec in self.columns.items():
+            cs = {"column_title": spec["title"]} if spec.get("title") else {}
+            cs.update({k: spec[k] for k in ("decimals", "suffix", "prefix") if k in spec})
+            column_settings[json.dumps(["name", col])] = cs
+        if column_settings:
+            settings["column_settings"] = column_settings
+        if self.display in {"line", "bar", "row"} and self.x:
+            settings["graph.dimensions"] = [self.x]
+            settings["graph.metrics"] = self.y
+            settings["graph.x_axis.title_text"] = self.columns.get(self.x, {}).get("title", "")
+            settings["graph.y_axis.title_text"] = ""
+            series = {}
+            for metric in self.y:
+                s = {}
+                if self.columns.get(metric, {}).get("title"):
+                    s["title"] = self.columns[metric]["title"]
+                if metric in self.colors:
+                    s["color"] = self.colors[metric]
+                if s:
+                    series[metric] = s
+            if series:
+                settings["series_settings"] = series
             if self.display == "line":
                 settings["graph.y_axis.unpin_from_zero"] = True  # FX levels near 1.0 look flat from zero
-            return settings
-        return {}
+                settings["graph.y_axis.auto_split"] = False  # one shared axis: the series are compared
+        if self.display == "scalar":
+            settings["scalar.compact_primary_number"] = False
+        return settings
+
+
+@dataclass
+class TextCard:
+    text: str
+    row: int
+    col: int
+    w: int
+    h: int
+
+
+def _columns(raw: dict) -> dict[str, dict]:
+    return {c: ({"title": v} if isinstance(v, str) else dict(v)) for c, v in raw.items()}
 
 
 def parse_dashboard_md(text: str) -> list[Card]:
     cards = []
     for m in _CARD.finditer(text):
-        meta = dict(kv.split("=", 1) for kv in m.group("meta").split())
+        meta = json.loads(m.group("meta"))
         cards.append(
             Card(
                 name=m.group("name").strip(),
                 sql=m.group("sql").strip(),
                 display=meta.get("display", "table"),
                 x=meta.get("x"),
-                y=[v for v in meta.get("y", "").split(",") if v],
+                y=list(meta.get("y", [])),
                 row=int(meta.get("row", 0)),
                 col=int(meta.get("col", 0)),
                 w=int(meta.get("w", 12)),
                 h=int(meta.get("h", 6)),
+                columns=_columns(meta.get("columns", {})),
+                colors=dict(meta.get("colors", {})),
             )
         )
     return cards
+
+
+def parse_text_cards(text: str) -> list[TextCard]:
+    out = []
+    for m in _TEXT.finditer(text):
+        meta = json.loads(m.group("meta"))
+        out.append(TextCard(meta["text"], int(meta["row"]), int(meta["col"]), int(meta["w"]), int(meta["h"])))
+    return out
 
 
 def load_dotenv(path: Path = ROOT / ".env") -> None:
@@ -137,10 +190,24 @@ class Metabase:
         return int(db["id"])
 
     def ensure_collection(self) -> int:
-        for c in self.call("GET", "/api/collection"):
-            if c.get("name") == DASHBOARD_NAME and not c.get("archived"):
-                return int(c["id"])
+        """Find the collection (also under a legacy name, then renamed) or create it."""
+        for name in (DASHBOARD_NAME, *LEGACY_NAMES):
+            for c in self.call("GET", "/api/collection"):
+                if c.get("name") == name and not c.get("archived"):
+                    if name != DASHBOARD_NAME:
+                        self.call("PUT", f"/api/collection/{c['id']}", json={"name": DASHBOARD_NAME})
+                    return int(c["id"])
         return int(self.call("POST", "/api/collection", json={"name": DASHBOARD_NAME, "color": "#509EE3"})["id"])
+
+    def archive_stale_cards(self, collection_id: int, keep: set[int]) -> list[str]:
+        """Archive questions in our collection that are no longer defined in docs/dashboard.md."""
+        stale = [
+            c for c in self.call("GET", "/api/card", params={"f": "all"})
+            if c.get("collection_id") == collection_id and not c.get("archived") and int(c["id"]) not in keep
+        ]  # fmt: skip
+        for c in stale:
+            self.call("PUT", f"/api/card/{c['id']}", json={"archived": True})
+        return [c["name"] for c in stale]
 
     def upsert_card(self, card: Card, db_id: int, collection_id: int) -> int:
         body = {
@@ -165,26 +232,42 @@ class Metabase:
             raise RuntimeError(f"card {name!r} failed: {res.get('error')}")
         return int(res.get("row_count", 0))
 
-    def upsert_dashboard(self, cards: list[tuple[int, Card]], collection_id: int) -> int:
+    def upsert_dashboard(self, cards: list[tuple[int, Card]], texts: list[TextCard], collection_id: int) -> int:
         dash_id = None
         for d in self.call("GET", "/api/dashboard", params={"f": "all"}):
-            if d["name"] == DASHBOARD_NAME and not d.get("archived"):
+            if d["name"] in (DASHBOARD_NAME, *LEGACY_NAMES) and not d.get("archived"):
                 dash_id = int(d["id"])
         if dash_id is None:
             dash_id = int(
                 self.call(
                     "POST",
                     "/api/dashboard",
-                    json={"name": DASHBOARD_NAME, "collection_id": collection_id,
-                          "description": "Q1-Q4 from docs/dashboard.md (generated by scripts/metabase_setup.py)"},
+                    json={"name": DASHBOARD_NAME, "collection_id": collection_id},
                 )["id"]
             )  # fmt: skip
+        description = (
+            "Euro exchange rates, ECB interest rates and euro-area inflation from the ECB Data Portal. "
+            "Defined in docs/dashboard.md, created by scripts/metabase_setup.py."
+        )
         dashcards = [
             {"id": -(i + 1), "card_id": cid, "row": c.row, "col": c.col, "size_x": c.w, "size_y": c.h,
              "parameter_mappings": [], "visualization_settings": {}}
             for i, (cid, c) in enumerate(cards)
         ]  # fmt: skip
-        self.call("PUT", f"/api/dashboard/{dash_id}", json={"dashcards": dashcards})
+        for j, t in enumerate(texts):
+            dashcards.append({
+                "id": -(len(cards) + j + 1), "card_id": None, "row": t.row, "col": t.col, "size_x": t.w,
+                "size_y": t.h, "parameter_mappings": [],
+                "visualization_settings": {
+                    "virtual_card": {"name": None, "display": "text", "visualization_settings": {},
+                                     "dataset_query": {}, "archived": False},
+                    "text": t.text,
+                },
+            })  # fmt: skip
+        self.call(
+            "PUT", f"/api/dashboard/{dash_id}",
+            json={"name": DASHBOARD_NAME, "description": description, "dashcards": dashcards},
+        )  # fmt: skip
         return dash_id
 
     def public_link(self, dash_id: int) -> str:
@@ -199,7 +282,8 @@ def main(argv: list[str] | None = None) -> int:
     load_dotenv()
 
     base = os.environ.get("METABASE_URL", f"http://localhost:{os.environ.get('METABASE_PORT', '3000')}")
-    cards = parse_dashboard_md(DASHBOARD_MD.read_text(encoding="utf-8"))
+    doc = DASHBOARD_MD.read_text(encoding="utf-8")
+    cards, texts = parse_dashboard_md(doc), parse_text_cards(doc)
     if not cards:
         raise SystemExit("no cards found in docs/dashboard.md")
     mb = Metabase(base)
@@ -212,7 +296,9 @@ def main(argv: list[str] | None = None) -> int:
         rows = mb.check_card(cid, card.name)
         print(f"card ok ({rows} rows): {card.name}", file=sys.stderr)
         placed.append((cid, card))
-    dash_id = mb.upsert_dashboard(placed, collection_id)
+    dash_id = mb.upsert_dashboard(placed, texts, collection_id)
+    for name in mb.archive_stale_cards(collection_id, {cid for cid, _ in placed}):
+        print(f"archived old card: {name}", file=sys.stderr)
     shown = os.environ.get("METABASE_DISPLAY_URL", base)  # host URL when run inside a container
     result = {"dashboard_url": f"{shown}/dashboard/{dash_id}", "cards": len(placed)}
     if args.public:

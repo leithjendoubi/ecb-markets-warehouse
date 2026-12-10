@@ -186,3 +186,121 @@ One entry per milestone (spec §9). Numbers below come from commands run during 
 - Push to GitHub and confirm the CI badge turns green (simulated locally in M6, never run on GitHub).
 - Optional: ECB minimum bid rate series for the 2000-2008 MRO gap (ADR 0007).
 - Run-time figure is from same-day manual runs; re-run `make benchmark` after 5 scheduled 18:00 runs.
+
+## Dashboard redesign (docs/dashboard-redesign.md), step 1: ADR 0009 (2026-11-24)
+**Changed**: added the approved change specification `docs/dashboard-redesign.md` and ADR 0009 (public static
+dashboard on GitHub Pages, built from marts).
+**Checks**: documentation only.
+**Open issues**: none.
+
+## Dashboard redesign, step 2: build script + data contract tests (2026-11-24)
+**Changed**
+- `scripts/build_site.py`: reads only `marts.*` as the read-only user, assembles the §6 JSON, validates it
+  (`validate_contract`), embeds it into `site/template.html` (placeholder template for now).
+- Thin mart `mart_pipeline_run_stats` (run-time figure readable by the marts-only user; `scripts/benchmark.sql`
+  now selects from it) and `mart_rates_monthly.inflation_target_pct` from dbt var `ecb_inflation_target_pct`.
+- `tests/unit/test_build_site.py`: formatting helpers, freshness rule + thresholds from `_sources.yml`, dbt test
+  count, contract (spec example passes, 8 kinds of violation detected), rendering (escaping, 1 MB limit),
+  self-contained template.
+- Spec section "Changes during implementation" added (6 items).
+
+**Checks**
+- `make dbt-build`: PASS=115 WARN=1 ERROR=0 (116 nodes); `make docs-check`: 24 nodes OK.
+- Real build (host, read-only user): contract valid, page 71,099 bytes, as_of 2026-11-24, 1,280 FX dates
+  (5 years), 374 weekly rate points, 8 decisions, 142 inflation months.
+- `make lint` clean; `make test` 87 passed.
+
+**Open issues**: template is a placeholder until step 3.
+
+## Dashboard redesign, step 3: page template + visual review (2026-11-24)
+**Changed**
+- `site/template.html`: single self-contained file (inline CSS/JS/JSON, no CDN, no library). Header with "Data as
+  of", 4 KPI cards with sparklines, Currencies (diverging YTD bars, rebased line chart with 1Y/2Y/5Y and currency
+  toggles, latest-rates table), Interest rates (step line + €STR with decision dots, recent decisions table),
+  Inflation (bars vs 2 % target + €STR line, real-rate figure), Data freshness tiles, "How this page is built"
+  footer. Shared SVG helpers (scales, ticks, axes, paths, one tooltip handler with mouse + keyboard support).
+- `make site` (in-container build + copy to `docs/site/index.html`), `scripts/site_screenshot.py`
+  (`make site-screenshots`), build adds `decision_points` and the real-rate sentence; dbt test count from manifest.
+- Spec "Changes during implementation" items 7-10.
+
+**Checks**
+- `make site`: 9.2 s; page 115 KB; contract valid; footer shows 97 dbt tests.
+- Visual review at 1280 px and 390 px (`docs/img/site-desktop.png`, `docs/img/site-mobile.png`, viewport verified
+  as 390 css px). Fixed during review: tick range did not enclose the data (lines/bars below the axis in charts B,
+  D, F), KPI flag wrapping, freshness tile order, mobile table length, narrow freshness tiles.
+- Rendered-DOM scan of visible text: no snake_case identifiers, no Q-codes, no n/a / NaN / null.
+- `make lint` clean, `make test` 88 passed.
+
+**Open issues**: Lighthouse and CI integration in step 4.
+
+## Dashboard redesign, step 4: make site + CI integration test (2026-11-24)
+**Changed**
+- `tests/integration/test_site.py` (markers `integration`, `site`): builds the page from the marts with the
+  read-only user, checks contract/size/time, spot-checks figures against direct marts queries, confirms the
+  read-only user cannot read `raw`, and (if a browser exists) renders it headless and scans visible text.
+- CI (`scripts/ci/integration.sh`): runs the `site` tests after the fixture load and `dbt build`.
+- Runbook section for `make site` / `make site-screenshots`.
+
+**Checks**
+- Local stack: `pytest -m site` 4 passed.
+- CI replica (clean containers, tracked files only): lint-unit 88 passed; integration 5 passed; fixtures loaded;
+  `dbt build` PASS=116 ERROR=0; site tests 3 passed + 1 skipped (no browser in the slim container; GitHub's
+  ubuntu-24.04 runner ships Chrome); docs check OK; full-refresh checksums identical.
+
+**Open issues**: CI has to run on GitHub after the push to count as green (not pushed, as instructed).
+
+## Dashboard redesign, step 5: Pages readiness + Lighthouse (2026-11-24)
+**Changed**
+- Accessibility fixes from Lighthouse: inline empty favicon (the browser's /favicon.ico 404 was a console error),
+  muted text `#5E6E83` and "Cut" chip text `#166534` (contrast was 4.44-4.45 < 4.5), period buttons named by their
+  visible text ("1Y", tooltip "Show the last 1 year"), header/footer links padded to a 24 px target.
+- The self-contained-template test now allows only inline `data:` links.
+
+**Checks**
+- Lighthouse 12, desktop preset, page served over HTTP like GitHub Pages: Performance 100, Accessibility 100,
+  Best practices 100 (FCP 0.4 s, LCP 0.4 s, TBT 0 ms, CLS 0).
+- Site tests 4 passed; unit tests 36 passed; screenshots refreshed.
+
+**Open issues**: enabling GitHub Pages is a repository setting for the owner (Settings → Pages → Deploy from a
+branch → `main` / `/docs`); the page URL will be https://leithjendoubi.github.io/ecb-markets-warehouse/site/ .
+
+## Dashboard redesign, step 6: Metabase relabel + layout (2026-11-24)
+**Changed**
+- `docs/dashboard.md` rewritten: 14 plain-English cards (headline row of 4 number cards, Currencies, Interest
+  rates, Inflation, Data freshness as text-card sections), column display names/decimals/units and series colours
+  via `visualization_settings`, FX chart rebased to 100, readable rate-decision table, Q-codes only as doc headings.
+- `scripts/metabase_setup.py`: JSON card settings, text cards, `column_settings` + `series_settings`, single shared
+  y-axis on line charts, in-place rename, archiving of questions no longer defined.
+- Spec "Changes during implementation" items 11-12.
+
+**Checks**
+- `make dashboard`: 14 cards created, every query executed as the read-only user; 10 old Q-coded cards archived.
+  Re-run: same dashboard id, nothing to archive (idempotent).
+- Visual review of `docs/img/dashboard.png`; fixed truncated titles ("Euro-area inflation", "Hours since latest ECB
+  rate"), a split y-axis on the rates chart, a clipped 6-month table and pipeline table.
+- `make lint` clean, `make test` 90 passed (Metabase tests: plain-English titles, marts only, readable column titles).
+
+**Open issues**: none.
+
+## Dashboard redesign, step 7: README, screenshots, acceptance (2026-11-24)
+**Changed**
+- README: live-dashboard link + page screenshot above the fold, "Dashboards" section (public page + Metabase),
+  ADR 0009 in the index, `make site`; quality and run-time figures refreshed from their sources.
+- `docs/.nojekyll` so GitHub Pages serves `docs/` as-is (no Jekyll processing).
+
+**Spot-check (acceptance 3)**: figures in `docs/site/index.html` vs the SQL in `docs/dashboard.md`, run as the
+read-only user on 2026-11-24, all identical: EUR/USD 1.0963 · deposit rate 2.50 % · €STR 2.443 % · inflation
+4.0 % · US dollar YTD −6.6979 % · last decision (16 Sep 2026) EUR/USD 5 days later −0.659 % · real €STR −1.5601 %.
+
+**Acceptance criteria (docs/dashboard-redesign.md §8)**
+1. PASS: `make site` 9.2 s from the running stack; page works from file:// with no network (inline only; unit test).
+2. PASS: rendered-DOM scan at 1280 px: no snake_case identifiers, Q-codes, n/a/NaN/null; screenshots at 1280 and
+   390 px reviewed, no truncated titles (also asserted in `tests/integration/test_site.py`).
+3. PASS: 7 values spot-checked (above).
+4. PASS: Lighthouse desktop performance 100, accessibility 100 (best practices 100).
+5. PENDING (owner): GitHub Pages must be enabled and the commits pushed; README links and screenshot are in place.
+6. PASS: unit tests (JSON shape, formatting helpers, rendering) + integration test building the page from the
+   fixture-loaded database in CI.
+7. PASS: `make dashboard` re-run is idempotent (same dashboard id, nothing archived); new `docs/img/dashboard.png`.
+8. PASS locally: `make lint` clean, `make test` 90 passed, integration 10 passed; CI replica green
+   (lint-unit, integration-dbt incl. site tests, DAG tests). CI on GitHub runs after the push.

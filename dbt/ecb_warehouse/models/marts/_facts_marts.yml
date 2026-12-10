@@ -164,6 +164,27 @@ models:
         description: avg_estr_pct minus hicp_yoy_pct (percentage points).
       - name: real_dfr_pct
         description: dfr_month_end_pct minus hicp_yoy_pct (percentage points); covers years before EUR STR.
+      - name: inflation_target_pct
+        description: ECB medium-term inflation target in percent (dbt var ecb_inflation_target_pct).
+
+  - name: mart_pipeline_run_stats
+    description: >
+      One row: run-time statistics of the 5 most recent fully successful incremental DAG runs (from DAG start
+      to the end of source freshness; runs containing full loads or backfills excluded). Thin mart so the
+      public page can read the figure with the marts-only user; scripts/benchmark.sql reads it too.
+    columns:
+      - name: runs_measured
+        description: Number of runs in the statistic (at most 5).
+      - name: median_run_seconds
+        description: Median run duration in seconds.
+      - name: min_run_seconds
+        description: Shortest run duration in seconds.
+      - name: max_run_seconds
+        description: Longest run duration in seconds.
+      - name: first_run_started_at
+        description: Start time of the oldest run in the statistic (UTC).
+      - name: last_run_started_at
+        description: Start time of the newest run in the statistic (UTC).
 
   - name: mart_fx_performance
     description: >

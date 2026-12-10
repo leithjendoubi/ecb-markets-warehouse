@@ -46,7 +46,7 @@ def main() -> int:
         subprocess.run(
             [
                 find_browser(), "--headless=new", "--disable-gpu", "--hide-scrollbars", f"--user-data-dir={profile}",
-                "--window-size=1600,1640", "--virtual-time-budget=60000", "--run-all-compositor-stages-before-draw",
+                "--window-size=1600,2560", "--virtual-time-budget=60000", "--run-all-compositor-stages-before-draw",
                 f"--screenshot={OUT}", url,
             ],
             check=True, capture_output=True,

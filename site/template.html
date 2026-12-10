@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Daily view of euro exchange rates, ECB interest rates and euro-area inflation, built from official ECB data.">
+<title>ECB Markets Monitor</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #F6F7FB; --card: #FFFFFF; --text: #0F172A; --text-2: #475569; --muted: #5E6E83; --hair: #94A3B8;
+    --grid: #E2E8F0; --navy: #1E3A8A; --gold: #C99A2E; --teal: #0F766E; --slate: #64748B;
+    --up: #15803D; --down: #B91C1C; --amber: #B45309; --bar-muted: #CBD5E1;
+    --radius: 14px; --gap: 24px;
+    --shadow: 0 1px 2px rgba(15,23,42,.06), 0 4px 16px rgba(15,23,42,.04);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 Inter, "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  a { color: var(--navy); }
+  a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 32px 24px 40px; }
+
+  header.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+  h1 { font-size: 28px; line-height: 1.2; font-weight: 700; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .subtitle { margin: 0; color: var(--text-2); font-size: 15px; }
+  .asof { color: var(--text); font-weight: 600; white-space: nowrap; }
+  .source { text-align: right; font-size: 13px; color: var(--text-2); }
+  .source a { font-weight: 600; text-decoration: none; display: inline-block; padding: 4px 0; min-height: 24px; }
+  .links a { display: inline-block; padding: 4px 0; min-height: 24px; }
+  .source a:hover { text-decoration: underline; }
+
+  .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); }
+  .s3 { grid-column: span 3; } .s4 { grid-column: span 4; } .s5 { grid-column: span 5; } .s6 { grid-column: span 6; }
+  .s7 { grid-column: span 7; } .s8 { grid-column: span 8; } .s12 { grid-column: span 12; }
+  .card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px 22px; min-width: 0; position: relative; }
+
+  section { margin-top: 36px; }
+  h2 { font-size: 18px; font-weight: 650; margin: 0 0 14px; display: flex; align-items: center; gap: 10px; }
+  h2::before { content: ""; width: 4px; height: 18px; border-radius: 2px; background: var(--gold); }
+  h3 { font-size: 15px; font-weight: 650; margin: 0 0 4px; line-height: 1.35; }
+  .caption { font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
+
+  /* KPI cards */
+  .kpi .label { font-size: 13px; color: var(--text-2); font-weight: 600; margin: 0; }
+  .kpi .value { font-size: 32px; font-weight: 700; line-height: 1.15; margin: 6px 0 4px; letter-spacing: -0.02em; }
+  .kpi .value small { font-size: 18px; font-weight: 600; color: var(--text-2); margin-left: 2px; }
+  .kpi .context { font-size: 13px; color: var(--text-2); margin: 0; min-height: 20px; }
+  .kpi svg.spark { display: block; width: 100%; height: 38px; margin-top: 10px; }
+  .up { color: var(--up); } .down { color: var(--down); } .flat { color: var(--text-2); }
+  .pill-flag { display: inline-block; vertical-align: middle; font-size: 12px; font-weight: 600; letter-spacing: 0; padding: 2px 8px; border-radius: 999px; margin-left: 8px; }
+  .pill-flag.above { background: #FDF3DC; color: #7A5A12; } .pill-flag.below { background: #E7F5EC; color: #14532D; }
+
+  /* chips & toggles */
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 10px 0 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font: inherit; font-size: 12.5px; font-weight: 600; border: 1px solid var(--grid); background: #fff; color: var(--text-2);
+          border-radius: 999px; padding: 4px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; }
+  .chip .sw { width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--hair)); }
+  .chip[aria-pressed="false"] { color: var(--muted); background: #F8FAFC; }
+  .chip[aria-pressed="false"] .sw { background: transparent; border: 2px solid var(--c); width: 10px; height: 10px; }
+  .chip[aria-pressed="true"] { border-color: #CBD5E1; color: var(--text); }
+  .seg { display: inline-flex; border: 1px solid var(--grid); border-radius: 999px; overflow: hidden; }
+  .seg button { font: inherit; font-size: 12.5px; font-weight: 600; border: 0; background: #fff; color: var(--text-2); padding: 4px 12px; cursor: pointer; min-height: 30px; }
+  .seg button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--text-2); margin: 8px 0 4px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--c); }
+  .legend i.box { height: 10px; width: 10px; border-radius: 2px; }
+  .legend i.dash { background: none; border-top: 2px dashed var(--c); height: 0; }
+
+  /* charts */
+  .chart { position: relative; width: 100%; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  .chart svg text { font-family: inherit; }
+  .axis text { font-size: 12px; fill: var(--muted); }
+  .axis line.grid { stroke: var(--grid); }
+  .tip { position: absolute; pointer-events: none; z-index: 5; background: #0F172A; color: #F8FAFC; font-size: 12.5px; line-height: 1.45;
+         padding: 8px 10px; border-radius: 8px; box-shadow: 0 6px 20px rgba(15,23,42,.25); white-space: nowrap; display: none; }
+  .tip b { font-weight: 650; }
+  .tip .row { display: flex; align-items: center; gap: 6px; }
+  .tip .sw { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+
+  /* tables */
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--grid); }
+  td { padding: 9px 10px; border-bottom: 1px solid #F1F5F9; vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  .num { text-align: right; white-space: nowrap; }
+  td .code { color: var(--muted); font-size: 12px; margin-left: 4px; }
+  .dchip { display: inline-block; font-size: 12.5px; font-weight: 650; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .dchip.raised { background: #FDECEC; color: var(--down); } .dchip.cut { background: #E7F5EC; color: #166534; }
+  .dchip.same { background: #F1F5F9; color: var(--text-2); }
+
+  /* real rate */
+  .figure-g .big { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; margin: 8px 0 2px; }
+  .figure-g .sub { color: var(--text-2); font-size: 13px; margin: 0 0 12px; }
+  .figure-g .sentence { font-size: 14px; margin: 0; }
+  .figure-g dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 16px 0 0; font-size: 13px; }
+  .figure-g dt { color: var(--text-2); } .figure-g dd { margin: 0; text-align: right; font-weight: 600; }
+
+  /* freshness */
+  .tile { display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; }
+  .dot { flex: none; width: 12px; height: 12px; border-radius: 50%; margin-top: 4px; }
+  .dot.fresh { background: var(--up); } .dot.warn { background: var(--amber); } .dot.error { background: var(--down); }
+  .tile h3 { font-size: 14px; margin: 0 0 2px; }
+  .tile p { margin: 0; font-size: 12.5px; color: var(--text-2); }
+  .tile .state { font-weight: 650; }
+  .tile .state.fresh { color: var(--up); } .tile .state.warn { color: var(--amber); } .tile .state.error { color: var(--down); }
+
+  footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--grid); color: var(--text-2); font-size: 13px; }
+  footer h2 { font-size: 15px; }
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+  .flow li { background: #fff; border: 1px solid var(--grid); border-radius: 999px; padding: 4px 12px; font-weight: 600; color: var(--text); font-size: 12.5px; }
+  .flow li.arrow { background: none; border: 0; padding: 0 2px; color: var(--muted); }
+  .links { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 6px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (max-width: 1000px) {
+    .s3 { grid-column: span 6; } .s5, .s7, .s4, .s8 { grid-column: span 12; }
+  }
+  @media (max-width: 760px) {
+    :root { --gap: 16px; }
+    .wrap { padding: 20px 14px 32px; }
+    h1 { font-size: 24px; }
+    .source { text-align: left; }
+    .s3 { grid-column: span 6; } .s4, .s5, .s6, .s7, .s8, .s12 { grid-column: span 12; }
+    .card { padding: 16px; }
+    .kpi .value { font-size: 26px; }
+    .kpi .value small { font-size: 15px; }
+    table.stack thead { display: none; }
+    table.stack tr { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid #F1F5F9; }
+    table.stack tr:last-child { border-bottom: 0; }
+    table.stack td { border: 0; padding: 2px 0; text-align: left; white-space: normal; }
+    table.stack td::before { content: attr(data-label); display: block; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+    table.stack td.lead { grid-column: 1 / -1; font-weight: 650; }
+    table.stack td.lead::before { content: none; }
+    table.stack.three tr { grid-template-columns: 1fr 1fr 1fr; }
+    .tile.s3 { grid-column: span 12; }
+  }
+  @media (max-width: 380px) { .s3 { grid-column: span 12; } }
+  @media (prefers-reduced-motion: no-preference) { .chip, .seg button { transition: background-color .15s, color .15s; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>ECB Markets Monitor</h1>
+      <p class="subtitle">Daily view of euro exchange rates, ECB interest rates and euro-area inflation · Data as of <span class="asof" id="asof"></span></p>
+    </div>
+    <div class="source">
+      <div>Source: <a href="https://data.ecb.europa.eu/">European Central Bank</a></div>
+      <div><a href="https://github.com/leithjendoubi/ecb-markets-warehouse">GitHub repository</a></div>
+    </div>
+  </header>
+
+  <main>
+    <section aria-labelledby="kpi-title" style="margin-top:0">
+      <h2 id="kpi-title" class="sr">Headline figures</h2>
+      <div class="grid" id="kpis"></div>
+    </section>
+
+    <section aria-labelledby="fx-title">
+      <h2 id="fx-title">Currencies</h2>
+      <div class="grid">
+        <article class="card s5">
+          <h3 id="a-title">How the euro moved this year</h3>
+          <div class="legend"><span><i class="box" style="--c:var(--up)"></i>Euro stronger</span><span><i class="box" style="--c:var(--down)"></i>Euro weaker</span></div>
+          <div class="chart" id="chart-a"></div>
+          <p class="caption">Year-to-date change of the ECB reference rate. Positive means one euro buys more of that currency.</p>
+        </article>
+        <article class="card s7">
+          <h3 id="b-title">Euro against major currencies</h3>
+          <div class="controls">
+            <div class="chips" id="b-series" role="group" aria-label="Currencies shown"></div>
+            <div class="seg" id="b-period" role="group" aria-label="Period"></div>
+          </div>
+          <div class="chart" id="chart-b"></div>
+          <p class="caption">Rebased to 100 so currencies on different scales can be compared. Above 100 means the euro buys more of that currency than at the start of the period.</p>
+        </article>
+        <article class="card s12">
+          <h3 id="c-title">Latest rates</h3>
+          <div id="table-c"></div>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="ir-title">
+      <h2 id="ir-title">Interest rates</h2>
+      <div class="grid">
+        <article class="card s12">
+          <h3 id="d-title">ECB policy rate and the market rate</h3>
+          <div class="legend" id="d-legend"></div>
+          <div class="chart" id="chart-d"></div>
+          <p class="caption">€STR, the overnight rate banks actually pay, tracks the ECB deposit rate closely. Weekly values since October 2019; dots mark rate decisions.</p>
+        </article>
+        <article class="card s12">
+          <h3 id="e-title">Recent rate decisions</h3>
+          <div id="table-e"></div>
+          <p class="caption">“5 days later” means the fifth working day from the decision date. A positive EUR/USD move means the euro strengthened against the US dollar.</p>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="inf-title">
+      <h2 id="inf-title">Inflation</h2>
+      <div class="grid">
+        <article class="card s8">
+          <h3 id="f-title">Inflation vs the ECB’s 2 % target</h3>
+          <div class="legend" id="f-legend"></div>
+          <div class="chart" id="chart-f"></div>
+          <p class="caption">When the €STR is below inflation, the real interest rate is negative.</p>
+        </article>
+        <article class="card s4 figure-g" id="figure-g"></article>
+      </div>
+    </section>
+
+    <section aria-labelledby="fresh-title">
+      <h2 id="fresh-title">Data freshness</h2>
+      <div class="grid" id="health"></div>
+      <p class="caption" id="health-note"></p>
+    </section>
+  </main>
+
+  <footer>
+    <h2>How this page is built</h2>
+    <ol class="flow" id="flow"></ol>
+    <div class="links">
+      <a href="https://github.com/leithjendoubi/ecb-markets-warehouse">Repository</a>
+      <a href="https://github.com/leithjendoubi/ecb-markets-warehouse/blob/main/docs/spec.md">Specification</a>
+      <a href="https://data.ecb.europa.eu/">Data source: ECB Data Portal</a>
+    </div>
+    <p id="built" style="margin:0"></p>
+  </footer>
+</div>
+
+<script id="dashboard-data" type="application/json">__DASHBOARD_DATA__</script>
+<script>
+(function () {
+  "use strict";
+  var D = JSON.parse(document.getElementById("dashboard-data").textContent);
+  var NS = "http://www.w3.org/2000/svg";
+  var MINUS = "−";
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var COLORS = { USD: "#1E3A8A", GBP: "#C99A2E", CHF: "#0F766E", JPY: "#64748B", estr: "#C99A2E", deposit: "#1E3A8A" };
+  var FX_NAMES = {};
+  (D.fx_latest || []).forEach(function (r) { FX_NAMES[r.code] = r.name; });
+
+  /* ---------------------------------------------------------------- formatting */
+  function isNum(v) { return typeof v === "number" && isFinite(v); }
+  function fmtNum(v, d) {
+    if (!isNum(v)) return "n/a";
+    var s = Math.abs(v).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d });
+    return (v < 0 && Number(s.replace(/,/g, "")) !== 0 ? MINUS : "") + s;
+  }
+  function fmtSigned(v, d, unit) {
+    if (!isNum(v)) return "n/a";
+    var r = Number(v.toFixed(d));
+    var sign = r > 0 ? "+" : r < 0 ? MINUS : "";
+    return sign + Math.abs(r).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d }) + (unit ? " " + unit : "");
+  }
+  function parts(iso) { return { y: +iso.slice(0, 4), m: +iso.slice(5, 7), d: +iso.slice(8, 10) || 1 }; }
+  function fmtDate(iso) { if (!iso) return "n/a"; var p = parts(iso); return p.d + " " + MONTHS[p.m - 1] + " " + p.y; }
+  function fmtDayMonth(iso) { if (!iso) return "n/a"; var p = parts(iso); return p.d + " " + MONTHS[p.m - 1]; }
+  function fmtMonth(iso) { if (!iso) return "n/a"; var p = parts(iso); return MONTHS[p.m - 1] + " " + p.y; }
+  function dirClass(v) { return !isNum(v) || Number(v.toFixed(2)) === 0 ? "flat" : v > 0 ? "up" : "down"; }
+
+  /* ---------------------------------------------------------------- DOM / SVG helpers */
+  function el(tag, attrs, children) {
+    var n = document.createElement(tag);
+    for (var k in attrs || {}) {
+      if (k === "text") n.textContent = attrs[k];
+      else if (k === "html") n.innerHTML = attrs[k];
+      else n.setAttribute(k, attrs[k]);
+    }
+    (children || []).forEach(function (c) { if (c) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function sv(tag, attrs, parent) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs || {}) { if (k === "text") n.textContent = attrs[k]; else n.setAttribute(k, attrs[k]); }
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+  function scale(d0, d1, r0, r1) {
+    var f = function (v) { return d1 === d0 ? (r0 + r1) / 2 : r0 + (v - d0) / (d1 - d0) * (r1 - r0); };
+    return f;
+  }
+  function niceTicks(min, max, count) {
+    if (!isNum(min) || !isNum(max)) return [];
+    if (min === max) { min -= 1; max += 1; }
+    var span = max - min, step = Math.pow(10, Math.floor(Math.log10(span / count)));
+    var err = span / count / step;
+    if (err >= 7.5) step *= 10; else if (err >= 3.5) step *= 5; else if (err >= 1.5) step *= 2;
+    var ticks = [], start = Math.floor(min / step + 1e-9) * step, end = Math.ceil(max / step - 1e-9) * step;
+    for (var v = start; v <= end + step * 1e-9; v += step) ticks.push(Number(v.toFixed(10)));
+    return ticks;  /* first tick <= min and last tick >= max: data never leaves the plot */
+  }
+  function extent(arrays) {
+    var lo = Infinity, hi = -Infinity;
+    arrays.forEach(function (a) { a.forEach(function (v) { if (isNum(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } }); });
+    return lo === Infinity ? [0, 1] : [lo, hi];
+  }
+  function padExtent(e, frac, includeZero) {
+    var lo = e[0], hi = e[1];
+    if (includeZero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+    var pad = (hi - lo || Math.abs(hi) || 1) * frac;
+    return [lo - pad, hi + pad];
+  }
+  /* x ticks on year (or month) boundaries for an array of ISO dates */
+  function dateTicks(dates, maxTicks) {
+    var idx = [], monthly = false;
+    for (var i = 1; i < dates.length; i++) if (dates[i].slice(0, 4) !== dates[i - 1].slice(0, 4)) idx.push(i);
+    if (idx.length < 2) {
+      monthly = true; idx = [];
+      for (i = 1; i < dates.length; i++) if (dates[i].slice(0, 7) !== dates[i - 1].slice(0, 7)) idx.push(i);
+    }
+    var step = Math.ceil(idx.length / maxTicks) || 1;
+    return idx.filter(function (_, k) { return k % step === 0; }).map(function (i) {
+      return { i: i, label: monthly ? fmtMonth(dates[i]) : dates[i].slice(0, 4) };
+    });
+  }
+  function frame(container, height, margin) {
+    container.innerHTML = "";
+    var width = Math.max(260, Math.floor(container.clientWidth));
+    var svg = sv("svg", { viewBox: "0 0 " + width + " " + height, width: width, height: height, role: "img" });
+    container.appendChild(svg);
+    return { svg: svg, w: width, h: height, m: margin, x0: margin.l, x1: width - margin.r, y0: height - margin.b, y1: margin.t };
+  }
+  function f_height(box, desktop) { return box.clientWidth < 500 ? 260 : desktop; }
+  function yAxis(f, y, ticks, fmt) {
+    var g = sv("g", { "class": "axis" }, f.svg);
+    ticks.forEach(function (t) {
+      sv("line", { "class": "grid", x1: f.x0, x2: f.x1, y1: y(t), y2: y(t) }, g);
+      sv("text", { x: f.x0 - 8, y: y(t) + 4, "text-anchor": "end", text: fmt(t) }, g);
+    });
+  }
+  function xAxis(f, x, ticks) {
+    var g = sv("g", { "class": "axis" }, f.svg);
+    ticks.forEach(function (t) {
+      sv("line", { x1: x(t.i), x2: x(t.i), y1: f.y0, y2: f.y0 + 5, stroke: "#CBD5E1" }, g);
+      sv("text", { x: x(t.i), y: f.y0 + 20, "text-anchor": "middle", text: t.label }, g);
+    });
+  }
+  function linePath(values, x, y, step) {
+    var d = "", pen = false;
+    for (var i = 0; i < values.length; i++) {
+      var v = values[i];
+      if (!isNum(v)) { pen = false; continue; }
+      if (!pen) { d += "M" + x(i).toFixed(1) + "," + y(v).toFixed(1); pen = true; }
+      else if (step) d += "H" + x(i).toFixed(1) + "V" + y(v).toFixed(1);
+      else d += "L" + x(i).toFixed(1) + "," + y(v).toFixed(1);
+    }
+    return d;
+  }
+  /* shared hover + keyboard tooltip: render(i) returns {html, x, points:[{y,color}]} */
+  function interact(container, f, n, render) {
+    var tip = el("div", { "class": "tip", role: "status", "aria-live": "polite" });
+    container.appendChild(tip);
+    var guide = sv("line", { y1: f.y1, y2: f.y0, stroke: "#94A3B8", "stroke-dasharray": "3 3", visibility: "hidden" }, f.svg);
+    var dots = sv("g", {}, f.svg);
+    var overlay = sv("rect", { x: f.x0, y: f.y1, width: Math.max(1, f.x1 - f.x0), height: Math.max(1, f.y0 - f.y1), fill: "transparent" }, f.svg);
+    var current = n - 1;
+    function show(i) {
+      if (i < 0 || i >= n) return;
+      current = i;
+      var r = render(i);
+      if (!r) return;
+      guide.setAttribute("x1", r.x); guide.setAttribute("x2", r.x); guide.setAttribute("visibility", "visible");
+      dots.innerHTML = "";
+      r.points.forEach(function (p) { sv("circle", { cx: r.x, cy: p.y, r: 4, fill: p.color, stroke: "#fff", "stroke-width": 2 }, dots); });
+      tip.innerHTML = r.html; tip.style.display = "block";
+      var tw = tip.offsetWidth, cw = container.clientWidth;
+      var left = r.x + 14; if (left + tw > cw) left = r.x - tw - 14; if (left < 0) left = Math.max(0, (cw - tw) / 2);
+      tip.style.left = left + "px"; tip.style.top = Math.max(0, f.y1) + "px";
+    }
+    function hide() { tip.style.display = "none"; guide.setAttribute("visibility", "hidden"); dots.innerHTML = ""; }
+    function indexAt(evt) {
+      var rect = f.svg.getBoundingClientRect();
+      var px = (evt.clientX - rect.left) * (f.w / rect.width);
+      return Math.round((px - f.x0) / (f.x1 - f.x0) * (n - 1));
+    }
+    overlay.addEventListener("pointermove", function (e) { show(Math.max(0, Math.min(n - 1, indexAt(e)))); });
+    overlay.addEventListener("pointerleave", hide);
+    f.svg.setAttribute("tabindex", "0");
+    f.svg.addEventListener("focus", function () { show(current); });
+    f.svg.addEventListener("blur", hide);
+    f.svg.addEventListener("keydown", function (e) {
+      var stepSize = e.shiftKey ? 10 : 1;
+      if (e.key === "ArrowLeft") { show(Math.max(0, current - stepSize)); e.preventDefault(); }
+      else if (e.key === "ArrowRight") { show(Math.min(n - 1, current + stepSize)); e.preventDefault(); }
+      else if (e.key === "Home") { show(0); e.preventDefault(); }
+      else if (e.key === "End") { show(n - 1); e.preventDefault(); }
+      else if (e.key === "Escape") hide();
+    });
+  }
+  function swatchRow(color, label, value) {
+    return '<div class="row"><span class="sw" style="--c:' + color + '"></span>' + label + ": <b>" + value + "</b></div>";
+  }
+
+  /* ---------------------------------------------------------------- sparkline */
+  function sparkline(values, color) {
+    var w = 200, h = 38, vals = values.filter(isNum);
+    var svg = sv("svg", { "class": "spark", viewBox: "0 0 " + w + " " + h, preserveAspectRatio: "none", "aria-hidden": "true" });
+    if (vals.length < 2) return svg;
+    var e = extent([vals]), y = scale(e[0], e[1], h - 3, 3), x = scale(0, values.length - 1, 1, w - 1);
+    var d = linePath(values, x, y, false);
+    sv("path", { d: d + "L" + (w - 1) + "," + h + "L1," + h + "Z", fill: color, opacity: 0.08 }, svg);
+    sv("path", { d: d, fill: "none", stroke: color, "stroke-width": 1.8, "vector-effect": "non-scaling-stroke", opacity: 0.75 }, svg);
+    return svg;
+  }
+
+  /* ---------------------------------------------------------------- KPI cards */
+  function renderKpis() {
+    var k = D.kpis, L = D.labels || {}, box = document.getElementById("kpis");
+    var hicpFlag = L.hicp_vs_target ? '<span class="pill-flag ' + (L.hicp_vs_target === "above" ? "above" : "below") + '">' +
+      (L.hicp_vs_target === "above" ? "Above target" : "At or below target") + "</span>" : "";
+    var cards = [
+      { label: "Euro in US dollars", value: fmtNum(k.eurusd.value, 4), unit: "USD",
+        context: '<span class="' + dirClass(k.eurusd.change_1d_pct) + '">' + (L.eurusd_change || "") + "</span>",
+        sub: "1 euro in US dollars · " + fmtDate(k.eurusd.date), spark: k.eurusd.spark, color: COLORS.USD },
+      { label: "ECB deposit rate", value: fmtNum(k.deposit_rate.value, 2), unit: "%",
+        context: L.deposit_context || "", spark: k.deposit_rate.spark, color: COLORS.deposit, sub: "Deposit facility rate · last 30 month-ends" },
+      { label: "Euro short-term rate (€STR)", value: fmtNum(k.estr.value, 3), unit: "%",
+        context: L.estr_context || "", spark: k.estr.spark, color: COLORS.estr, sub: "Last 30 publication days" },
+      { label: "Euro-area inflation", value: fmtNum(k.hicp.value, 1), unit: "%",
+        context: L.hicp_context || "", flag: hicpFlag, spark: k.hicp.spark, color: COLORS.estr, sub: "HICP, annual rate · last 30 months" }
+    ];
+    cards.forEach(function (c) {
+      var card = el("article", { "class": "card kpi s3", "aria-label": c.label });
+      card.appendChild(el("h3", { "class": "label", text: c.label }));
+      card.appendChild(el("p", { "class": "value", html: c.value + "<small>" + c.unit + "</small>" + (c.flag || "") }));
+      card.appendChild(el("p", { "class": "context", html: c.context }));
+      var sp = sparkline(c.spark || [], c.color);
+      card.appendChild(sp);
+      card.appendChild(el("p", { "class": "sr", text: c.sub }));
+      box.appendChild(card);
+    });
+  }
+
+  /* ---------------------------------------------------------------- Chart A: diverging bars */
+  function renderChartA() {
+    var box = document.getElementById("chart-a"), rows = (D.fx_ytd || []).filter(function (r) { return isNum(r.ytd_pct); });
+    box.innerHTML = "";
+    if (!rows.length) { box.appendChild(el("p", { "class": "caption", text: "No data yet." })); return; }
+    var width = Math.max(260, box.clientWidth), stacked = width < 460;
+    var rowH = stacked ? 40 : 30, labelW = stacked ? 0 : 168, valW = 62;
+    var height = rows.length * rowH + 8;
+    var f = frame(box, height, { t: 4, r: 0, b: 4, l: 0 });
+    f.svg.setAttribute("aria-labelledby", "a-title");
+    var maxAbs = Math.max.apply(null, rows.map(function (r) { return Math.abs(r.ytd_pct); })) || 1;
+    var x0 = labelW + valW, x1 = f.w - valW;
+    var x = scale(-maxAbs, maxAbs, x0, x1), zero = x(0);
+    rows.forEach(function (r, i) {
+      var top = 4 + i * rowH, barY = stacked ? top + 20 : top + 6, barH = stacked ? 16 : 18;
+      var label = r.name + " (" + r.code + ")";
+      if (stacked) sv("text", { x: 0, y: top + 13, "font-size": 12.5, fill: "#0F172A", text: label }, f.svg);
+      else sv("text", { x: labelW - 10, y: barY + 13, "font-size": 12.5, fill: "#0F172A", "text-anchor": "end", text: label }, f.svg);
+      var xv = x(r.ytd_pct), up = r.ytd_pct >= 0;
+      sv("rect", { x: Math.min(zero, xv), y: barY, width: Math.max(1.5, Math.abs(xv - zero)), height: barH, rx: 3,
+                   fill: up ? "#15803D" : "#B91C1C" }, f.svg);
+      sv("text", { x: up ? xv + 6 : xv - 6, y: barY + barH - 4, "font-size": 12, "font-weight": 650,
+                   fill: up ? "#15803D" : "#B91C1C", "text-anchor": up ? "start" : "end",
+                   text: fmtSigned(r.ytd_pct, 1, "%") }, f.svg);
+    });
+    sv("line", { x1: zero, x2: zero, y1: 0, y2: height, stroke: "#94A3B8" }, f.svg);
+  }
+
+  /* ---------------------------------------------------------------- Chart B: rebased FX lines */
+  var stateB = { period: "2Y", series: { USD: true, GBP: true, CHF: false, JPY: false } };
+  function renderControlsB() {
+    var chips = document.getElementById("b-series"), seg = document.getElementById("b-period");
+    chips.innerHTML = ""; seg.innerHTML = "";
+    ["USD", "GBP", "CHF", "JPY"].forEach(function (c) {
+      if (!D.fx_series || !D.fx_series[c]) return;
+      var b = el("button", { type: "button", "class": "chip", style: "--c:" + COLORS[c], "aria-pressed": String(stateB.series[c]),
+                             title: "Show or hide " + (FX_NAMES[c] || c) }, [el("span", { "class": "sw" }), c]);
+      b.addEventListener("click", function () {
+        var on = Object.keys(stateB.series).filter(function (k) { return stateB.series[k]; });
+        if (stateB.series[c] && on.length === 1) return; // keep at least one series
+        stateB.series[c] = !stateB.series[c]; renderControlsB(); renderChartB();
+      });
+      chips.appendChild(b);
+    });
+    ["1Y", "2Y", "5Y"].forEach(function (p) {
+      var b = el("button", { type: "button", "aria-pressed": String(stateB.period === p), text: p,
+                             title: "Show the last " + p.replace("Y", " year") + (p === "1Y" ? "" : "s") });
+      b.addEventListener("click", function () { stateB.period = p; renderControlsB(); renderChartB(); });
+      seg.appendChild(b);
+    });
+  }
+  function renderChartB() {
+    var box = document.getElementById("chart-b"), S = D.fx_series;
+    box.innerHTML = "";
+    if (!S || !S.dates || S.dates.length < 2) { box.appendChild(el("p", { "class": "caption", text: "No data yet." })); return; }
+    var last = S.dates[S.dates.length - 1], years = +stateB.period[0];
+    var cutoff = (+last.slice(0, 4) - years) + last.slice(4);
+    var start = S.dates.findIndex(function (d) { return d > cutoff; });
+    if (start < 0) start = 0;
+    var dates = S.dates.slice(start);
+    var codes = ["USD", "GBP", "CHF", "JPY"].filter(function (c) { return stateB.series[c] && S[c]; });
+    var raw = {}, idx = {};
+    codes.forEach(function (c) {
+      raw[c] = S[c].slice(start);
+      var base = raw[c].find(isNum);
+      idx[c] = raw[c].map(function (v) { return isNum(v) && base ? v / base * 100 : null; });
+    });
+    var e = padExtent(extent(codes.map(function (c) { return idx[c]; })), 0.08, false);
+    var f = frame(box, f_height(box, 340), { t: 10, r: 14, b: 30, l: 44 });
+    f.svg.setAttribute("aria-labelledby", "b-title");
+    var ticks = niceTicks(e[0], e[1], 5), y = scale(ticks[0], ticks[ticks.length - 1], f.y0, f.y1);
+    var x = scale(0, dates.length - 1, f.x0, f.x1);
+    yAxis(f, y, ticks, function (t) { return fmtNum(t, 0); });
+    xAxis(f, x, dateTicks(dates, f.w < 500 ? 4 : 7));
+    sv("line", { x1: f.x0, x2: f.x1, y1: y(100), y2: y(100), stroke: "#94A3B8", "stroke-dasharray": "4 4" }, f.svg);
+    codes.forEach(function (c) {
+      sv("path", { d: linePath(idx[c], x, y, false), fill: "none", stroke: COLORS[c], "stroke-width": 2, "stroke-linejoin": "round" }, f.svg);
+    });
+    interact(box, f, dates.length, function (i) {
+      var html = "<b>" + fmtDate(dates[i]) + "</b>", pts = [];
+      codes.forEach(function (c) {
+        var dec = c === "JPY" ? 2 : 4;
+        html += swatchRow(COLORS[c], "1 € = " + (FX_NAMES[c] || c), fmtNum(raw[c][i], dec) + " " + c + " (index " + fmtNum(idx[c][i], 1) + ")");
+        if (isNum(idx[c][i])) pts.push({ y: y(idx[c][i]), color: COLORS[c] });
+      });
+      return { html: html, x: x(i), points: pts };
+    });
+  }
+
+  /* ---------------------------------------------------------------- Table C */
+  function renderTableC() {
+    var rows = (D.fx_latest || []).slice(0, 10);
+    var t = el("table", { "class": "stack three" });
+    t.appendChild(el("thead", {}, [el("tr", {}, [
+      el("th", { scope: "col", text: "Currency" }), el("th", { scope: "col", "class": "num", text: "Rate per €" }),
+      el("th", { scope: "col", "class": "num", text: "1-day change" }), el("th", { scope: "col", "class": "num", text: "30-day volatility (daily, %)" })])]));
+    var tb = el("tbody");
+    rows.forEach(function (r) {
+      tb.appendChild(el("tr", {}, [
+        el("td", { "class": "lead", html: "" }, [r.name, el("span", { "class": "code", text: r.code })]),
+        el("td", { "class": "num", "data-label": "Rate per €", text: fmtNum(r.rate, r.rate >= 100 ? 2 : 4) + " " + r.code }),
+        el("td", { "class": "num " + dirClass(r.change_1d_pct), "data-label": "1-day change", text: fmtSigned(r.change_1d_pct, 2, "%") }),
+        el("td", { "class": "num", "data-label": "30-day vol. (daily)", text: isNum(r.vol_30d_pct) ? fmtNum(r.vol_30d_pct, 2) + " %" : "n/a" })
+      ]));
+    });
+    t.appendChild(tb);
+    var box = document.getElementById("table-c"); box.innerHTML = ""; box.appendChild(t);
+    if (D.as_of) box.appendChild(el("p", { "class": "caption", text: "ECB reference rates of " + fmtDate(D.as_of) + ". A positive change means the euro strengthened against that currency." }));
+  }
+
+  /* ---------------------------------------------------------------- Chart D: deposit rate (step) + €STR */
+  function renderChartD() {
+    var box = document.getElementById("chart-d"), R = D.rates_series;
+    document.getElementById("d-legend").innerHTML =
+      '<span><i style="--c:' + COLORS.deposit + '"></i>ECB deposit rate</span><span><i style="--c:' + COLORS.estr + '"></i>€STR (weekly average)</span>' +
+      '<span><i class="box" style="--c:' + COLORS.deposit + ';border-radius:50%"></i>Rate decision</span>';
+    box.innerHTML = "";
+    if (!R || !R.dates || R.dates.length < 2) { box.appendChild(el("p", { "class": "caption", text: "No data yet." })); return; }
+    var n = R.dates.length;
+    var e = padExtent(extent([R.deposit, R.estr]), 0.06, true);
+    var f = frame(box, 300, { t: 10, r: 14, b: 30, l: 44 });
+    f.svg.setAttribute("aria-labelledby", "d-title");
+    var ticks = niceTicks(e[0], e[1], 6), y = scale(ticks[0], ticks[ticks.length - 1], f.y0, f.y1), x = scale(0, n - 1, f.x0, f.x1);
+    yAxis(f, y, ticks, function (t) { return fmtNum(t, 1) + " %"; });
+    xAxis(f, x, dateTicks(R.dates, f.w < 500 ? 4 : 8));
+    sv("path", { d: linePath(R.estr, x, y, false), fill: "none", stroke: COLORS.estr, "stroke-width": 2 }, f.svg);
+    sv("path", { d: linePath(R.deposit, x, y, true), fill: "none", stroke: COLORS.deposit, "stroke-width": 2.2 }, f.svg);
+    /* decision dots: place each decision in the week that contains it */
+    var weekOf = function (iso) { var k = -1; for (var i = 0; i < n; i++) if (R.dates[i] <= iso) k = i; return k; };
+    var marks = (D.decision_points || []).map(function (p) { return { i: weekOf(p.date), p: p }; }).filter(function (m) { return m.i >= 0; });
+    marks.forEach(function (m) { sv("circle", { cx: x(m.i), cy: y(m.p.deposit_after), r: 4, fill: COLORS.deposit, stroke: "#fff", "stroke-width": 1.5 }, f.svg); });
+    interact(box, f, n, function (i) {
+      var html = "<b>Week of " + fmtDate(R.dates[i]) + "</b>" +
+        swatchRow(COLORS.deposit, "ECB deposit rate", fmtNum(R.deposit[i], 2) + " %") +
+        swatchRow(COLORS.estr, "€STR", isNum(R.estr[i]) ? fmtNum(R.estr[i], 3) + " %" : "n/a");
+      marks.filter(function (m) { return m.i === i; }).forEach(function (m) {
+        var verb = m.p.deposit_after > m.p.deposit_before ? "raised to " : "cut to ";
+        html += "<div>" + fmtDate(m.p.date) + ": " + verb + fmtNum(m.p.deposit_after, 2) + " %</div>";
+      });
+      var pts = [{ y: y(R.deposit[i]), color: COLORS.deposit }];
+      if (isNum(R.estr[i])) pts.push({ y: y(R.estr[i]), color: COLORS.estr });
+      return { html: html, x: x(i), points: pts };
+    });
+  }
+
+  /* ---------------------------------------------------------------- Table E */
+  function renderTableE() {
+    var rows = D.decisions || [], L = D.labels || {}, box = document.getElementById("table-e");
+    box.innerHTML = "";
+    if (!rows.length) { box.appendChild(el("p", { "class": "caption", text: "No rate decisions in the data." })); return; }
+    var t = el("table", { "class": "stack" });
+    t.appendChild(el("thead", {}, [el("tr", {}, [
+      el("th", { scope: "col", text: "Date" }), el("th", { scope: "col", text: "Decision" }),
+      el("th", { scope: "col", "class": "num", text: "Deposit rate after" }), el("th", { scope: "col", "class": "num", text: "€STR 5 days later" }),
+      el("th", { scope: "col", "class": "num", text: "EUR/USD 5 days later" })])]));
+    var tb = el("tbody");
+    rows.forEach(function (r, i) {
+      var label = (L.decisions || [])[i] || "", kind = label.indexOf("Raised") === 0 ? "raised" : label.indexOf("Cut") === 0 ? "cut" : "same";
+      tb.appendChild(el("tr", {}, [
+        el("td", { "class": "lead", text: fmtDate(r.date) }),
+        el("td", { "data-label": "Decision" }, [el("span", { "class": "dchip " + kind, text: label })]),
+        el("td", { "class": "num", "data-label": "Deposit rate after", text: fmtNum(r.deposit_after, 2) + " %" }),
+        el("td", { "class": "num", "data-label": "€STR 5 days later", text: isNum(r.estr_after_5d) ? fmtNum(r.estr_after_5d, 3) + " %" : "n/a" }),
+        el("td", { "class": "num " + dirClass(r.eurusd_change_5d_pct), "data-label": "EUR/USD 5 days later", text: fmtSigned(r.eurusd_change_5d_pct, 2, "%") })
+      ]));
+    });
+    t.appendChild(tb); box.appendChild(t);
+  }
+
+  /* ---------------------------------------------------------------- Chart F: inflation bars + €STR line */
+  function renderChartF() {
+    var box = document.getElementById("chart-f"), I = D.inflation, target = D.kpis.hicp.target;
+    document.getElementById("f-legend").innerHTML =
+      '<span><i class="box" style="--c:#C99A2E"></i>Inflation above target</span><span><i class="box" style="--c:#CBD5E1"></i>At or below target</span>' +
+      '<span><i style="--c:#1E3A8A"></i>€STR (monthly average)</span><span><i class="dash" style="--c:#475569"></i>' + fmtNum(target, 1) + " % target</span>";
+    box.innerHTML = "";
+    if (!I || !I.months || I.months.length < 2) { box.appendChild(el("p", { "class": "caption", text: "No data yet." })); return; }
+    var n = I.months.length, dates = I.months.map(function (m) { return m + "-01"; });
+    var e = padExtent(extent([I.hicp, I.estr_avg, [target]]), 0.06, true);
+    var f = frame(box, 300, { t: 10, r: 14, b: 30, l: 44 });
+    f.svg.setAttribute("aria-labelledby", "f-title");
+    var ticks = niceTicks(e[0], e[1], 6), y = scale(ticks[0], ticks[ticks.length - 1], f.y0, f.y1);
+    var bw = (f.x1 - f.x0) / n, x = function (i) { return f.x0 + bw * (i + 0.5); };
+    yAxis(f, y, ticks, function (t) { return fmtNum(t, 0) + " %"; });
+    xAxis(f, x, dateTicks(dates, f.w < 500 ? 4 : 8));
+    var zero = y(0);
+    I.hicp.forEach(function (v, i) {
+      if (!isNum(v)) return;
+      var above = isNum(target) && v > target;
+      sv("rect", { x: f.x0 + bw * i + bw * 0.12, y: Math.min(y(v), zero), width: Math.max(1, bw * 0.76), height: Math.max(0.5, Math.abs(y(v) - zero)),
+                   fill: above ? "#C99A2E" : "#CBD5E1" }, f.svg);
+    });
+    if (isNum(target)) sv("line", { x1: f.x0, x2: f.x1, y1: y(target), y2: y(target), stroke: "#475569", "stroke-width": 1.5, "stroke-dasharray": "6 4" }, f.svg);
+    sv("path", { d: linePath(I.estr_avg, x, y, false), fill: "none", stroke: "#1E3A8A", "stroke-width": 2 }, f.svg);
+    interact(box, f, n, function (i) {
+      var html = "<b>" + fmtMonth(dates[i]) + "</b>" +
+        swatchRow("#C99A2E", "Inflation", fmtNum(I.hicp[i], 1) + " %") +
+        swatchRow("#1E3A8A", "€STR", isNum(I.estr_avg[i]) ? fmtNum(I.estr_avg[i], 2) + " %" : "n/a (before Oct 2019)") +
+        (isNum(I.real_estr[i]) ? "<div>Real €STR: <b>" + fmtSigned(I.real_estr[i], 2, "%") + "</b></div>" : "");
+      var pts = [{ y: y(I.hicp[i]), color: "#C99A2E" }];
+      if (isNum(I.estr_avg[i])) pts.push({ y: y(I.estr_avg[i]), color: "#1E3A8A" });
+      return { html: html, x: x(i), points: pts };
+    });
+  }
+
+  /* ---------------------------------------------------------------- Mini figure G */
+  function renderFigureG() {
+    var g = document.getElementById("figure-g"), r = D.real_rate;
+    g.innerHTML = "";
+    g.appendChild(el("h3", { text: "Real interest rate" }));
+    if (!r) { g.appendChild(el("p", { "class": "caption", text: "Not enough data yet." })); return; }
+    g.appendChild(el("p", { "class": "big " + dirClass(r.value), text: fmtSigned(r.value, 2, "%") }));
+    g.appendChild(el("p", { "class": "sub", text: "Average €STR minus inflation · " + fmtMonth(r.month) }));
+    g.appendChild(el("p", { "class": "sentence", text: r.sentence }));
+    g.appendChild(el("dl", {}, [
+      el("dt", { text: "€STR, monthly average" }), el("dd", { text: fmtNum(r.estr_avg, 2) + " %" }),
+      el("dt", { text: "Inflation (HICP, annual)" }), el("dd", { text: fmtNum(r.hicp, 1) + " %" }),
+      el("dt", { text: "Real €STR" }), el("dd", { text: fmtSigned(r.value, 2, "%") })
+    ]));
+  }
+
+  /* ---------------------------------------------------------------- Freshness */
+  function renderHealth() {
+    var box = document.getElementById("health"), names = { fresh: "Fresh", warn: "Late", error: "Stale" };
+    (D.health || []).forEach(function (h) {
+      var failed = h.failed_7d === 1 ? "1 failed load (7 days)" : h.failed_7d + " failed loads (7 days)";
+      box.appendChild(el("article", { "class": "card tile s3" }, [
+        el("span", { "class": "dot " + h.status, "aria-hidden": "true" }),
+        el("div", {}, [
+          el("h3", { text: h.label }),
+          el("p", {}, [el("span", { "class": "state " + h.status, text: names[h.status] || h.status }), " · Latest data: " +
+            (h.dataset === "hicp" ? fmtMonth(h.latest_observation) : fmtDayMonth(h.latest_observation))]),
+          el("p", { text: "Loaded " + h.load_age_text + " before this update" }),
+          el("p", { text: failed })
+        ])
+      ]));
+    });
+    var B = D.build || {};
+    document.getElementById("health-note").textContent = "Status uses the pipeline's freshness rule: fresh if the last successful load is under " +
+      fmtNum(B.freshness_warn_hours, 0) + " h old, late under " + fmtNum(B.freshness_error_hours, 0) + " h, stale beyond. Ages are measured at the time this page was built.";
+  }
+
+  /* ---------------------------------------------------------------- Footer */
+  function renderFooter() {
+    var B = D.build || {}, flow = document.getElementById("flow");
+    var steps = ["ECB Data Portal", "S3 raw landing", "PostgreSQL",
+      "dbt" + (isNum(B.dbt_tests) ? " (" + B.dbt_tests + " tests)" : ""), "this page"];
+    steps.forEach(function (s, i) {
+      if (i) flow.appendChild(el("li", { "class": "arrow", "aria-hidden": "true", text: "→" }));
+      flow.appendChild(el("li", { text: s }));
+    });
+    flow.appendChild(el("li", { "class": "arrow", text: "orchestrated by Airflow" }));
+    var run = isNum(B.median_run_s) ? " Median daily pipeline run: " + fmtNum(B.median_run_s, 1) + " s (last " + B.runs_measured + " runs)." : "";
+    document.getElementById("built").textContent = "Page built " + fmtDate(D.built_at) + ", " + D.built_at.slice(11, 16) + " UTC." + run;
+  }
+
+  /* ---------------------------------------------------------------- boot */
+  document.getElementById("asof").textContent = fmtDate(D.as_of);
+  renderKpis(); renderControlsB(); renderTableC(); renderTableE(); renderFigureG(); renderHealth(); renderFooter();
+  function drawCharts() { renderChartA(); renderChartB(); renderChartD(); renderChartF(); }
+  drawCharts();
+  var lastW = window.innerWidth, timer = null;
+  window.addEventListener("resize", function () {
+    if (window.innerWidth === lastW) return;
+    lastW = window.innerWidth; clearTimeout(timer); timer = setTimeout(drawCharts, 120);
+  });
+  /* page height for the screenshot script (scripts/site_screenshot.py) */
+  var contentH = Math.ceil(document.querySelector(".wrap").getBoundingClientRect().height);
+  document.documentElement.setAttribute("data-height", String(contentH));
+  document.documentElement.setAttribute("data-viewport", String(window.innerWidth));
+  /* when framed (mobile screenshot wrapper), report the height to the parent page */
+  if (window.parent !== window) window.parent.postMessage({ ecbHeight: contentH, ecbWidth: window.innerWidth }, "*");
+})();
+</script>
+</body>
+</html>
