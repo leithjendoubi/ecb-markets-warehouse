@@ -3,6 +3,9 @@
 Euro exchange rates, ECB policy rates, €STR and euro-area inflation in one tested star schema,
 refreshed every working day from the European Central Bank's official API.
 
+**Live dashboard: [ECB Markets Monitor](https://leithjendoubi.github.io/ecb-markets-warehouse/site/)**, a
+public read-only page built from the warehouse marts (nothing to install).
+
 [![CI](https://github.com/leithjendoubi/ecb-markets-warehouse/actions/workflows/ci.yml/badge.svg)](https://github.com/leithjendoubi/ecb-markets-warehouse/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-003399?logo=python&logoColor=white)
 ![Airflow 3.4](https://img.shields.io/badge/Airflow-3.4-003399?logo=apacheairflow&logoColor=white)
@@ -25,10 +28,17 @@ refreshed every working day from the European Central Bank's official API.
 | **Q3** | What is inflation doing, and what is the real (inflation-adjusted) €STR? | `mart_rates_monthly` |
 | **Q4** | Is today's data complete and fresh? | `mart_pipeline_health` |
 
+[![ECB Markets Monitor, the public dashboard page](docs/img/site-desktop.png)](https://leithjendoubi.github.io/ecb-markets-warehouse/site/)
+
+The **public page** is one self-contained HTML file (inline CSS, JS, SVG charts and data; no CDN, no chart
+library) built by `make site` from the `marts` schema with the read-only user and served by GitHub Pages from
+`docs/site/` ([ADR 0009](docs/decisions/0009-public-static-dashboard.md)). Mobile view:
+[docs/img/site-mobile.png](docs/img/site-mobile.png).
+
 <img alt="Metabase dashboard: euro vs major currencies, EUR/USD, GBP and CHF rates, latest rates, ECB key rates and €STR" src="docs/img/dashboard-overview.png" width="100%">
 
-Nine SQL cards on the `marts` schema, defined as code in [docs/dashboard.md](docs/dashboard.md).
-[Full dashboard](docs/img/dashboard.png).
+**Metabase** (local, interactive) asks the same questions in 14 SQL cards on the `marts` schema, defined as
+code in [docs/dashboard.md](docs/dashboard.md). [Full dashboard](docs/img/dashboard.png).
 
 ## Run it
 
@@ -42,6 +52,7 @@ make demo              # loads the full history and builds the dashboard
 
 Open Metabase at http://localhost:3000 and Airflow at http://localhost:8080 (logins are in `.env`).
 From then on the pipeline runs Monday to Friday at 18:00 Berlin time.
+`make site` rebuilds the public page into `docs/site/index.html`.
 Backfills, checks and troubleshooting are in the [runbook](docs/runbook.md).
 
 ## How it stays correct
@@ -50,8 +61,8 @@ Backfills, checks and troubleshooting are in the [runbook](docs/runbook.md).
 - **Idempotent.** Raw rows are replaced by `load_id` inside one transaction, so re-running a day or a backfill
   changes nothing. CI checks that a full refresh and an incremental run give the same checksums.
 - **Nothing is overwritten.** Every API response lands unchanged in S3, and every ECB revision stays in `raw`.
-- **Tested.** `dbt build` passes on the full history: 115 nodes, no errors, one warning (see below).
-  52 unit tests run offline, with saved real API responses in place of the live API.
+- **Tested.** `dbt build` passes on the full history: 116 nodes, no errors, one warning (see below).
+  90 unit tests run offline, with saved real API responses in place of the live API.
 
 ## What the real data taught me
 
@@ -136,6 +147,7 @@ erDiagram
 | `mart_rates_monthly` | month | average €STR, month-end key rates, HICP, real €STR = €STR − HICP |
 | `mart_fx_performance` | currency × month | month and year-to-date change, 30-day volatility (daily and annualised) |
 | `mart_pipeline_health` | dataset × run day | loads, rows, failures, newest observation |
+| `mart_pipeline_run_stats` | one row | run time of the five most recent incremental DAG runs |
 
 </details>
 
@@ -153,6 +165,7 @@ erDiagram
 | [0006](docs/decisions/0006-scd2-currency-dimension.md) | SCD2 currency dimension from a seed snapshot, first version back-dated |
 | [0007](docs/decisions/0007-policy-rate-forward-fill.md) | Bounded forward fill: the 2000 to 2008 MRO gap stays empty |
 | [0008](docs/decisions/0008-incremental-facts.md) | Incremental facts read extra history so they match a full refresh |
+| [0009](docs/decisions/0009-public-static-dashboard.md) | Public dashboard as a static page on GitHub Pages, built from the marts |
 
 </details>
 
@@ -188,9 +201,10 @@ Measured on 24 November 2026 with the scripts named here.
   `dbt build --full-refresh` (`fct_fx_rate_daily`: 30,450 rows, md5 `f025dcf3c13a34e30c3201007da042f8`).
   CI repeats this check on every push.
 
-**Run time** (`make benchmark`): median 27.9 s, from 26.0 s to 35.0 s, over five incremental runs that found
-no new data, on a Windows 11 laptop with Docker Desktop. That is the fixed cost of a daily run: API checks,
-loads, `dbt build` and the freshness check.
+**Run time** (`make benchmark`): median 27.9 s, from 26.0 s to 61.4 s, over the five most recent incremental
+runs, mostly finding no new data, on a Windows 11 laptop with Docker Desktop. That is the fixed cost of a daily run: API checks,
+loads, `dbt build` and the freshness check. The page footer shows the same figure from
+`marts.mart_pipeline_run_stats`.
 
 </details>
 
@@ -225,9 +239,10 @@ ingestion/ecb_ingest/   API client, extract, load, watermarks, config.yaml, CLI
 airflow/                Dockerfile and the ecb_daily DAG
 dbt/ecb_warehouse/      staging, intermediate and mart models, snapshot, seeds, tests, macros
 sql/init/               roles, databases, raw and ops schemas
-scripts/                checksums, benchmark, Metabase setup, CI helpers
+scripts/                checksums, benchmark, Metabase setup, public page build, CI helpers
+site/                   HTML template of the public page
 tests/                  unit, integration and DAG tests, saved ECB responses
-docs/                   runbook, dashboard SQL, design decisions, images
+docs/                   runbook, dashboard SQL, design decisions, images; site/ is the published page
 ```
 
 </details>
