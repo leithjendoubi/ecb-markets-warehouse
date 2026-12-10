@@ -66,7 +66,8 @@ select
     coalesce(c.policy_change_days, 0) as policy_change_days,
     i.hicp_yoy_pct,
     e.avg_estr_pct - i.hicp_yoy_pct as real_estr_pct,
-    p.dfr_pct - i.hicp_yoy_pct as real_dfr_pct
+    p.dfr_pct - i.hicp_yoy_pct as real_dfr_pct,
+    cast({{ var('ecb_inflation_target_pct') }} as numeric(5, 2)) as inflation_target_pct
 from months as m
 left join estr as e on m.month_start = e.month_start
 left join policy_month_end as p on m.month_start = p.month_start

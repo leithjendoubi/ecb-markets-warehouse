@@ -20,6 +20,8 @@ vars:
   hicp_lookback_months: 12
   # Policy rates: carry a value forward over at most N days without an observation (ADR 0007).
   max_ffill_days: 7
+  # ECB medium-term inflation target (HICP YoY, %); shown next to inflation on the dashboards.
+  ecb_inflation_target_pct: 2.0
 
 flags:
   send_anonymous_usage_stats: false

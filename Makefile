@@ -21,7 +21,7 @@ WAREHOUSE_DB ?= warehouse
 PSQL := $(COMPOSE) exec -T postgres psql -v ON_ERROR_STOP=1 -U $(WAREHOUSE_USER) -d $(WAREHOUSE_DB)
 
 .PHONY: help env venv build up down logs ps stats psql migrate test test-integration lint format \
-        demo dbt-build dbt-docs docs-check dashboard dashboard-screenshot freshness dag-test trigger backfill checksum benchmark clean
+        demo dbt-build dbt-docs docs-check dashboard dashboard-screenshot site site-screenshots freshness dag-test trigger backfill checksum benchmark clean
 
 help:
 	@echo "make up | down | logs | psql | test | lint | dbt-build | backfill START=YYYY-MM-DD END=YYYY-MM-DD"
@@ -97,6 +97,16 @@ dashboard:
 ## Re-render docs/img/dashboard.png (headless Chrome/Edge via a public dashboard link).
 dashboard-screenshot:
 	$(PY) scripts/dashboard_screenshot.py
+
+## Build the public dashboard page docs/site/index.html from the marts (read-only user, inside the stack).
+site:
+	$(DBT) parse --quiet --project-dir /opt/project/dbt/ecb_warehouse
+	$(AF) $(PIPE)/python /opt/project/scripts/build_site.py --out /tmp/site/index.html --dbt-target /opt/airflow/dbt-target
+	$(COMPOSE) cp airflow-scheduler:/tmp/site/index.html docs/site/index.html
+
+## Screenshots of the page at 1280 px and 390 px (docs/img/site-desktop.png, site-mobile.png).
+site-screenshots:
+	$(PY) scripts/site_screenshot.py
 
 freshness:
 	$(DBT) source freshness --project-dir /opt/project/dbt/ecb_warehouse
