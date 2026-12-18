@@ -51,6 +51,10 @@ Q1 to Q4 use only ECB data. Q5 to Q8 combine ECB data with **synthetic** company
 
 [![ECB Markets Monitor, the public dashboard page](docs/img/site-desktop.png)](https://leithjendoubi.github.io/ecb-markets-warehouse/site/)
 
+The page opens with **This week's exposure**: Acme Trading GmbH's FX gain or loss on open invoices, the
+currencies over or close to their loss limit, what the next loan resets cost, and what idle cash loses to
+inflation. That company data is **synthetic** and the page says so; the rates are real ECB data.
+
 The **public page** is one self-contained HTML file (inline CSS, JS, SVG charts and data; no CDN, no chart
 library) built by `make site` from the `marts` schema with the read-only user and served by GitHub Pages from
 `docs/site/` ([ADR 0009](docs/decisions/0009-public-static-dashboard.md)). Mobile view:
@@ -59,7 +63,9 @@ library) built by `make site` from the `marts` schema with the read-only user an
 <img alt="Metabase dashboard: euro vs major currencies, EUR/USD, GBP and CHF rates, latest rates, ECB key rates and €STR" src="docs/img/dashboard-overview.png" width="100%">
 
 **Metabase** (local, interactive) asks the same questions in 14 SQL cards on the `marts` schema, defined as
-code in [docs/dashboard.md](docs/dashboard.md). [Full dashboard](docs/img/dashboard.png).
+code in [docs/dashboard.md](docs/dashboard.md). [Full dashboard](docs/img/dashboard.png). A second dashboard,
+**Treasury**, has one tile per treasury question (Q5 to Q8) and a "synthetic sample data" banner above them;
+`make dashboard-screenshot` renders it to `docs/img/dashboard-treasury.png`.
 
 ## Run it
 
@@ -82,8 +88,11 @@ Backfills, checks and troubleshooting are in the [runbook](docs/runbook.md).
 - **Idempotent.** Raw rows are replaced by `load_id` inside one transaction, so re-running a day or a backfill
   changes nothing. CI checks that a full refresh and an incremental run give the same checksums.
 - **Nothing is overwritten.** Every API response lands unchanged in S3, and every ECB revision stays in `raw`.
-- **Tested.** `dbt build` passes on the full history: 116 nodes, no errors, one warning (see below).
-  90 unit tests run offline, with saved real API responses in place of the live API.
+- **Tested.** `dbt build` passes on the full history: 266 nodes (233 data tests, 6 dbt unit tests with
+  hand-checked treasury figures), no errors, one warning (see below). 109 unit tests run offline, with saved
+  real API responses in place of the live API.
+- **Watched.** After `dbt build`, the DAG's `check_fx_limits` task logs a warning for every currency whose FX
+  loss is over its limit (`make fx-limits` runs it by hand).
 
 ## What the real data taught me
 
@@ -109,6 +118,11 @@ Source: [ECB Data Portal](https://data.ecb.europa.eu/), free and without an API 
 | HICP | Euro-area inflation, annual rate | 2015 | 142 |
 
 Rows are from the first full load, as logged in `ops.pipeline_runs`.
+
+Treasury questions Q5 to Q8 add four small **synthetic** seed files for the fictional Acme Trading GmbH
+(`dbt/ecb_warehouse/seeds/`): `open_invoices` (11 invoices in 7 currencies), `fx_limits` (loss limit per
+currency), `loans` (3 floating-rate loans on €STR, the deposit rate and the main refinancing rate) and
+`cash_balances` (3 accounts). Every treasury mart row carries `data_label = 'synthetic'`.
 
 <details>
 <summary><b>Data model</b></summary>
@@ -254,6 +268,10 @@ Known limitations:
 - The watermark uses the pipeline host's clock; large clock skew could skip an update.
 - SCD2 versions are only as fine-grained as the snapshot runs, and the first version is back-dated to 1999.
 - Metabase shows at most 2,000 rows per question, so the long policy-rate chart is weekly.
+- The treasury figures are a weekly risk view, not accounting: ECB reference rates are mid rates, loans use
+  simple interest without floors or compounding, and the seed dates need a refresh as invoices fall due and
+  loans reset ([ADR 0011](docs/decisions/0011-fx-exposure-valuation.md),
+  [ADR 0012](docs/decisions/0012-loan-repricing-and-cash-real-return.md)).
 - Security is local-only: Metabase reads `marts` through a read-only user, but credentials live in `.env`.
 
 </details>
@@ -268,6 +286,7 @@ airflow/                Dockerfile and the ecb_daily DAG
 dbt/ecb_warehouse/      staging, intermediate and mart models, snapshot, seeds, tests, macros
 sql/init/               roles, databases, raw and ops schemas
 scripts/                checksums, benchmark, Metabase setup, public page build, CI helpers
+dbt/.../seeds/          currency reference list and the synthetic Acme Trading GmbH positions
 site/                   HTML template of the public page
 tests/                  unit, integration and DAG tests, saved ECB responses
 docs/                   runbook, dashboard SQL, design decisions, images; site/ is the published page

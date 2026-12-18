@@ -1,13 +1,14 @@
-"""Create/update the Metabase dashboard from docs/dashboard.md via the Metabase REST API (idempotent).
+"""Create/update the Metabase dashboards from docs/dashboard.md via the Metabase REST API (idempotent).
 
     python scripts/metabase_setup.py            # make dashboard
     python scripts/metabase_setup.py --public   # also enable a public link (used for the screenshot)
 
 Steps: first-run setup (admin user from .env) -> warehouse connection as the read-only user (marts only)
--> one native SQL question per `###` card in docs/dashboard.md (titles, column names, units and colours from
-its JSON settings) -> section text cards -> dashboard layout -> run every card once and fail if any query
-errors -> archive questions that are no longer defined. Prints the dashboard URL (and the public URL with
---public) on the last line.
+-> for each dashboard in docs/dashboard.md (split at `<!-- dashboard: {...} -->` markers; the part before the
+first marker is "ECB Markets Monitor"): one native SQL question per `###` card (titles, column names, units and
+colours from its JSON settings) -> section text cards -> dashboard layout -> run every card once and fail if any
+query errors -> archive questions that are no longer defined. Prints the dashboard URLs (and public URLs with
+--public) as JSON on the last line.
 """
 
 from __future__ import annotations
@@ -27,11 +28,16 @@ DASHBOARD_MD = ROOT / "docs/dashboard.md"
 DASHBOARD_NAME = "ECB Markets Monitor"
 LEGACY_NAMES = ("ECB Markets Warehouse",)  # earlier name; renamed in place so the dashboard id stays stable
 DATABASE_NAME = "ECB Warehouse (marts)"
+DEFAULT_DESCRIPTION = (
+    "Euro exchange rates, ECB interest rates and euro-area inflation from the ECB Data Portal. "
+    "Defined in docs/dashboard.md, created by scripts/metabase_setup.py."
+)
 
 _CARD = re.compile(
     r"^###\s+(?P<name>.+?)\s*\n<!--\s*card:\s*(?P<meta>\{.*?\})\s*-->\s*\n```sql\n(?P<sql>.*?)```", re.M | re.S
 )
 _TEXT = re.compile(r"<!--\s*text:\s*(?P<meta>\{.*?\})\s*-->", re.S)
+_DASHBOARD = re.compile(r"^<!--\s*dashboard:\s*(?P<meta>\{.*?\})\s*-->", re.M | re.S)
 
 
 @dataclass
@@ -122,6 +128,25 @@ def parse_text_cards(text: str) -> list[TextCard]:
         meta = json.loads(m.group("meta"))
         out.append(TextCard(meta["text"], int(meta["row"]), int(meta["col"]), int(meta["w"]), int(meta["h"])))
     return out
+
+
+@dataclass
+class Dashboard:
+    name: str
+    description: str
+    cards: list[Card]
+    texts: list[TextCard]
+
+
+def parse_dashboards(text: str) -> list[Dashboard]:
+    """Split the doc at `<!-- dashboard: {"name": ..., "description": ...} -->` markers into dashboards."""
+    markers = list(_DASHBOARD.finditer(text))
+    parts = [(DASHBOARD_NAME, DEFAULT_DESCRIPTION, text[: markers[0].start()] if markers else text)]
+    for i, m in enumerate(markers):
+        meta = json.loads(m.group("meta"))
+        end = markers[i + 1].start() if i + 1 < len(markers) else len(text)
+        parts.append((meta["name"], meta.get("description", ""), text[m.end() : end]))
+    return [Dashboard(n, d, parse_dashboard_md(s), parse_text_cards(s)) for n, d, s in parts]
 
 
 def load_dotenv(path: Path = ROOT / ".env") -> None:
@@ -232,23 +257,22 @@ class Metabase:
             raise RuntimeError(f"card {name!r} failed: {res.get('error')}")
         return int(res.get("row_count", 0))
 
-    def upsert_dashboard(self, cards: list[tuple[int, Card]], texts: list[TextCard], collection_id: int) -> int:
+    def upsert_dashboard(self, dashboard: Dashboard, cards: list[tuple[int, Card]], collection_id: int) -> int:
+        name, texts = dashboard.name, dashboard.texts
+        names = (name, *LEGACY_NAMES) if name == DASHBOARD_NAME else (name,)
         dash_id = None
         for d in self.call("GET", "/api/dashboard", params={"f": "all"}):
-            if d["name"] in (DASHBOARD_NAME, *LEGACY_NAMES) and not d.get("archived"):
+            if d["name"] in names and not d.get("archived"):
                 dash_id = int(d["id"])
         if dash_id is None:
             dash_id = int(
                 self.call(
                     "POST",
                     "/api/dashboard",
-                    json={"name": DASHBOARD_NAME, "collection_id": collection_id},
+                    json={"name": name, "collection_id": collection_id},
                 )["id"]
             )  # fmt: skip
-        description = (
-            "Euro exchange rates, ECB interest rates and euro-area inflation from the ECB Data Portal. "
-            "Defined in docs/dashboard.md, created by scripts/metabase_setup.py."
-        )
+        description = dashboard.description
         dashcards = [
             {"id": -(i + 1), "card_id": cid, "row": c.row, "col": c.col, "size_x": c.w, "size_y": c.h,
              "parameter_mappings": [], "visualization_settings": {}}
@@ -266,7 +290,7 @@ class Metabase:
             })  # fmt: skip
         self.call(
             "PUT", f"/api/dashboard/{dash_id}",
-            json={"name": DASHBOARD_NAME, "description": description, "dashcards": dashcards},
+            json={"name": name, "description": description, "dashcards": dashcards},
         )  # fmt: skip
         return dash_id
 
@@ -282,27 +306,35 @@ def main(argv: list[str] | None = None) -> int:
     load_dotenv()
 
     base = os.environ.get("METABASE_URL", f"http://localhost:{os.environ.get('METABASE_PORT', '3000')}")
-    doc = DASHBOARD_MD.read_text(encoding="utf-8")
-    cards, texts = parse_dashboard_md(doc), parse_text_cards(doc)
-    if not cards:
-        raise SystemExit("no cards found in docs/dashboard.md")
+    dashboards = parse_dashboards(DASHBOARD_MD.read_text(encoding="utf-8"))
+    if not all(d.cards for d in dashboards):
+        raise SystemExit("a dashboard in docs/dashboard.md has no cards")
     mb = Metabase(base)
     mb.login_or_setup(_env("METABASE_ADMIN_EMAIL"), _env("METABASE_ADMIN_PASSWORD"))
     db_id = mb.ensure_database()
     collection_id = mb.ensure_collection()
-    placed = []
-    for card in cards:
-        cid = mb.upsert_card(card, db_id, collection_id)
-        rows = mb.check_card(cid, card.name)
-        print(f"card ok ({rows} rows): {card.name}", file=sys.stderr)
-        placed.append((cid, card))
-    dash_id = mb.upsert_dashboard(placed, texts, collection_id)
-    for name in mb.archive_stale_cards(collection_id, {cid for cid, _ in placed}):
-        print(f"archived old card: {name}", file=sys.stderr)
     shown = os.environ.get("METABASE_DISPLAY_URL", base)  # host URL when run inside a container
-    result = {"dashboard_url": f"{shown}/dashboard/{dash_id}", "cards": len(placed)}
+    keep: set[int] = set()
+    result: dict = {"dashboards": {}}
+    for dashboard in dashboards:
+        placed = []
+        for card in dashboard.cards:
+            cid = mb.upsert_card(card, db_id, collection_id)
+            rows = mb.check_card(cid, card.name)
+            print(f"card ok ({rows} rows): {card.name}", file=sys.stderr)
+            placed.append((cid, card))
+        dash_id = mb.upsert_dashboard(dashboard, placed, collection_id)
+        keep |= {cid for cid, _ in placed}
+        entry = {"url": f"{shown}/dashboard/{dash_id}", "cards": len(placed)}
+        if args.public:
+            entry["public_url"] = f"{shown}/public/dashboard/{mb.public_link(dash_id)}"
+        result["dashboards"][dashboard.name] = entry
+    for name in mb.archive_stale_cards(collection_id, keep):
+        print(f"archived old card: {name}", file=sys.stderr)
+    main_entry = result["dashboards"][DASHBOARD_NAME]
+    result["dashboard_url"] = main_entry["url"]  # kept for scripts that read the first dashboard
     if args.public:
-        result["public_url"] = f"{shown}/public/dashboard/{mb.public_link(dash_id)}"
+        result["public_url"] = main_entry["public_url"]
     print(json.dumps(result))
     return 0
 

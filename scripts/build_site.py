@@ -63,6 +63,70 @@ def fmt_signed(value: float | None, decimals: int, unit: str) -> str:
     return f"{sign}{abs(rounded):,.{decimals}f} {unit}"
 
 
+def fmt_eur(value: float | None, *, signed: bool = False) -> str:
+    """12345.6 -> '€12,346'; signed: '+€12,346' / '−€12,346'; >= 1 million -> '€12.7m'; None -> 'n/a'."""
+    if value is None:
+        return "n/a"
+    v = float(value)
+    body = f"€{abs(v) / 1e6:,.1f}m" if abs(v) >= 1e6 else f"€{abs(round(v)):,.0f}"
+    if round(v) == 0:
+        return "€0"
+    if v < 0:
+        return MINUS + body
+    return ("+" if signed else "") + body
+
+
+def treasury_summary(fx: list[dict], loans: list[dict], cash: list[dict]) -> dict[str, Any]:
+    """Headline totals and sentences for "This week's exposure" (SYNTHETIC company data, ADR 0010).
+    EUR amounts are added up; rates are only shown, never summed."""
+    pnl = sum(r["pnl_eur"] for r in fx) if fx else None
+    pnl_7d = sum(r["pnl_7d_eur"] for r in fx) if fx else None
+    over = [r for r in fx if r["status"] == "breach"]
+    close = [r for r in fx if r["status"] == "alert"]
+    change = sum(r["annual_interest_change_eur"] for r in loans) if loans else None
+    nxt = min(loans, key=lambda r: r["next_reset_date"]) if loans else None
+    lost = sum(r["real_eur_lost_per_year"] for r in cash) if cash else None
+    balance = sum(r["balance_eur"] for r in cash) if cash else None
+    infl = cash[0] if cash else None
+
+    def limit_text(rows: list[dict], word: str) -> str:
+        return ", ".join(f"{r['code']} {word} ({float(r['limit_used_pct']):.0f} % of limit)" for r in rows)
+
+    if over or close:
+        limits = "; ".join(s for s in (limit_text(over, "over"), limit_text(close, "close")) if s)
+    else:
+        limits = "All currencies within their loss limits"
+    n_loans = len(loans)
+    return {
+        "pnl_eur": pnl,
+        "pnl_7d_eur": pnl_7d,
+        "breaches": len(over),
+        "alerts": len(close),
+        "interest_change_eur": change,
+        "cash_lost_eur": lost,
+        "labels": {
+            "pnl": fmt_eur(pnl, signed=True),
+            "pnl_context": f"{fmt_eur(pnl_7d, signed=True)} in the last 7 days" if fx else "No open invoices",
+            "limits": f"{len(over)} over · {len(close)} close" if fx else "n/a",
+            "limits_context": limits if fx else "No open invoices",
+            "interest": f"{fmt_eur(change, signed=True)} a year" if loans else "n/a",
+            "interest_context": (
+                f"If {'the loan resets' if n_loans == 1 else f'the {n_loans} loans reset'} at today's rates. Next: "
+                f"{nxt['facility'].replace(' (synthetic)', '')} on {fmt_date(nxt['next_reset_date'])}"
+                if nxt
+                else "No loans"
+            ),
+            "cash": f"{fmt_eur(lost)} a year" if cash else "n/a",
+            "cash_context": (
+                f"Lost to inflation ({float(infl['hicp_yoy_pct']):.1f} % in {fmt_month(infl['hicp_month'])}) "
+                f"on {fmt_eur(balance)} of cash"
+                if infl
+                else "No cash balances"
+            ),
+        },
+    }
+
+
 def decision_label(before: float | None, after: float | None) -> str:
     """Decision chip text for a deposit-rate change."""
     if before is None or after is None:
@@ -278,6 +342,28 @@ def collect(conn, *, now: datetime, dbt_target: Path | None) -> dict[str, Any]:
         from marts.mart_pipeline_health group by dataset order by dataset""",
     )
     run_stats = _rows(conn, "select median_run_seconds, runs_measured from marts.mart_pipeline_run_stats")
+    treasury_fx = _rows(
+        conn,
+        """
+        select currency_code as code, net_amount_fcy as net_fcy, pnl_eur, pnl_7d_eur, loss_eur, max_loss_eur,
+               limit_used_pct, limit_status as status, as_of_date, data_label
+        from marts.mart_fx_exposure_by_currency
+        order by limit_used_pct desc, pnl_eur, currency_code""",
+    )
+    treasury_loans = _rows(
+        conn,
+        """
+        select loan_id, facility, benchmark, next_reset_date, all_in_at_reset_pct, all_in_now_pct,
+               annual_interest_change_eur, data_label
+        from marts.mart_loan_repricing order by next_reset_date, loan_id""",
+    )
+    treasury_cash = _rows(
+        conn,
+        """
+        select account, balance_eur, deposit_rate_pct, hicp_month, hicp_yoy_pct, real_rate_pct,
+               real_eur_lost_per_year, data_label
+        from marts.mart_cash_real_return order by real_eur_lost_per_year desc, account""",
+    )
 
     as_of = usd[0]["full_date"] if usd else None
     fx_series: dict[str, Any] = {"dates": sorted({r["full_date"] for r in fx_rows})}
@@ -369,6 +455,15 @@ def collect(conn, *, now: datetime, dbt_target: Path | None) -> dict[str, Any]:
             "freshness_warn_hours": warn_h,
             "freshness_error_hours": error_h,
         },
+        "treasury": {
+            "data_label": "synthetic",
+            "company": "Acme Trading GmbH",
+            "as_of": treasury_fx[0]["as_of_date"] if treasury_fx else None,
+            "fx": treasury_fx,
+            "loans": treasury_loans,
+            "cash": treasury_cash,
+            **treasury_summary(treasury_fx, treasury_loans, treasury_cash),
+        },
         "labels": build_labels(usd=usd, change=change, estr=estr, hicp=hicp, target=target, decisions=decisions),
     }
 
@@ -394,7 +489,7 @@ def build_labels(*, usd, change, estr, hicp, target, decisions) -> dict[str, Any
 
 CONTRACT: dict[str, Any] = {
     "as_of": str, "built_at": str, "kpis": dict, "fx_ytd": list, "fx_latest": list, "fx_series": dict,
-    "rates_series": dict, "decisions": list, "inflation": dict, "health": list, "build": dict,
+    "rates_series": dict, "decisions": list, "inflation": dict, "health": list, "build": dict, "treasury": dict,
 }  # fmt: skip
 KPI_KEYS = {
     "eurusd": {"value", "change_1d_pct", "date", "spark"},
@@ -408,6 +503,27 @@ ROW_KEYS = {
     "decisions": {"date", "deposit_before", "deposit_after", "estr_after_5d", "eurusd_change_5d_pct"},
     "health": {"dataset", "label", "status", "latest_observation", "last_load", "failed_7d"},
 }
+
+
+TREASURY_ROW_KEYS = {
+    "fx": {"code", "net_fcy", "pnl_eur", "pnl_7d_eur", "limit_used_pct", "status", "data_label"},
+    "loans": {"facility", "next_reset_date", "annual_interest_change_eur", "data_label"},
+    "cash": {"account", "real_eur_lost_per_year", "data_label"},
+}
+
+
+def _check_treasury(tr: dict[str, Any]) -> list[str]:
+    """The section must say it is synthetic, and so must every row it shows (ADR 0010)."""
+    errors = [] if tr.get("data_label") == "synthetic" else ["treasury.data_label: must be 'synthetic'"]
+    for section, keys in TREASURY_ROW_KEYS.items():
+        for i, row in enumerate(tr.get(section, [])):
+            if keys - set(row):
+                errors.append(f"treasury.{section}[{i}]: missing {sorted(keys - set(row))}")
+            elif row["data_label"] != "synthetic":
+                errors.append(f"treasury.{section}[{i}]: data_label must be 'synthetic'")
+    if any(r.get("status") not in {"ok", "alert", "breach"} for r in tr.get("fx", [])):
+        errors.append("treasury.fx: status must be ok, alert or breach")
+    return errors
 
 
 def _check_kpis(kpis: dict[str, Any]) -> list[str]:
@@ -456,7 +572,7 @@ def validate_contract(data: dict[str, Any]) -> list[str]:
     errors = [f"{key}: expected {typ.__name__}" for key, typ in CONTRACT.items() if not isinstance(data.get(key), typ)]
     if errors:
         return errors
-    return _check_kpis(data["kpis"]) + _check_rows(data) + _check_series(data)
+    return _check_kpis(data["kpis"]) + _check_rows(data) + _check_series(data) + _check_treasury(data["treasury"])
 
 
 # ----------------------------------------------------------------------------------------------- render

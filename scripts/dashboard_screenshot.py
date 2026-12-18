@@ -1,4 +1,4 @@
-"""Screenshot the Metabase dashboard into docs/img/dashboard.png with headless Chrome/Edge.
+"""Screenshot the Metabase dashboards into docs/img/ (dashboard.png, dashboard-treasury.png) with headless Chrome/Edge.
 
     python scripts/dashboard_screenshot.py     # make dashboard-screenshot
 
@@ -16,7 +16,11 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "docs/img/dashboard.png"
+# dashboard name in docs/dashboard.md -> (screenshot file, window size)
+SHOTS = {
+    "ECB Markets Monitor": (ROOT / "docs/img/dashboard.png", "1600,2560"),
+    "Treasury": (ROOT / "docs/img/dashboard-treasury.png", "1600,1400"),
+}
 CANDIDATES = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -40,18 +44,21 @@ def main() -> int:
         [sys.executable, str(ROOT / "scripts/metabase_setup.py"), "--public"],
         check=True, capture_output=True, text=True,
     )  # fmt: skip
-    url = json.loads(setup.stdout.strip().splitlines()[-1])["public_url"]
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as profile:
-        subprocess.run(
-            [
-                find_browser(), "--headless=new", "--disable-gpu", "--hide-scrollbars", f"--user-data-dir={profile}",
-                "--window-size=1600,2560", "--virtual-time-budget=60000", "--run-all-compositor-stages-before-draw",
-                f"--screenshot={OUT}", url,
-            ],
-            check=True, capture_output=True,
-        )  # fmt: skip
-    print(f"wrote {OUT.relative_to(ROOT)} from {url}")
+    dashboards = json.loads(setup.stdout.strip().splitlines()[-1])["dashboards"]
+    browser = find_browser()
+    for name, (out, size) in SHOTS.items():
+        url = dashboards[name]["public_url"]
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory() as profile:
+            subprocess.run(
+                [
+                    browser, "--headless=new", "--disable-gpu", "--hide-scrollbars", f"--user-data-dir={profile}",
+                    f"--window-size={size}", "--virtual-time-budget=60000", "--run-all-compositor-stages-before-draw",
+                    f"--screenshot={out}", url,
+                ],
+                check=True, capture_output=True,
+            )  # fmt: skip
+        print(f"wrote {out.relative_to(ROOT)} from {url}")
     return 0
 
 
