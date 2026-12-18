@@ -21,7 +21,7 @@ WAREHOUSE_DB ?= warehouse
 PSQL := $(COMPOSE) exec -T postgres psql -v ON_ERROR_STOP=1 -U $(WAREHOUSE_USER) -d $(WAREHOUSE_DB)
 
 .PHONY: help env venv build up down logs ps stats psql migrate test test-integration lint format \
-        demo dbt-build dbt-docs docs-check dashboard dashboard-screenshot site site-screenshots fx-limits freshness dag-test trigger backfill checksum benchmark clean
+        demo dbt-build dbt-docs docs-check dashboard dashboard-screenshot site site-screenshots fx-limits refresh-seeds freshness dag-test trigger backfill checksum benchmark clean
 
 help:
 	@echo "make up | down | logs | psql | test | lint | dbt-build | backfill START=YYYY-MM-DD END=YYYY-MM-DD"
@@ -111,6 +111,10 @@ site-screenshots:
 ## Log breached FX loss limits from marts.mart_fx_exposure_by_currency (the DAG's check_fx_limits task).
 fx-limits:
 	$(AF) $(PIPE)/python -m ecb_ingest.cli check-fx-limits
+
+## Roll passed dates in the synthetic seeds forward (loan resets, due invoices). Optional AS_OF=YYYY-MM-DD.
+refresh-seeds:
+	$(PY) scripts/refresh_seeds.py $(if $(AS_OF),--as-of $(AS_OF))
 
 freshness:
 	$(DBT) source freshness --project-dir /opt/project/dbt/ecb_warehouse

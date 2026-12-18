@@ -88,13 +88,16 @@ data behind it is synthetic (seeds `open_invoices`, `fx_limits`; ADR 0010): to t
 ### Refresh the synthetic company data
 The Acme Trading GmbH seeds (ADR 0010) have fixed dates. As time passes, invoices fall due and loan resets move
 into the past; the marts show that (`days_to_due`, `days_to_next_reset` turn negative) instead of hiding it.
-To refresh them, keep every `(synthetic)` label and change only dates:
-1. `dbt/ecb_warehouse/seeds/open_invoices.csv`: move `invoice_date` to recent ECB working days and `due_date`
-   30 to 90 days after it. `invoice_date` must have an ECB reference rate, so avoid weekends and TARGET holidays.
-2. `dbt/ecb_warehouse/seeds/loans.csv`: move each `next_reset_date` forward by its `reset_frequency_months`
-   until it lies in the future.
-3. `make dbt-build`, `make fx-limits`, `make test` and `make test-integration`, then `make dashboard-screenshot`,
-   `make site` and `make site-screenshots`, and commit.
+Refresh them about once a month (the earliest dates in the current seeds are 4 Jan 2027 for an invoice and
+15 Jan 2027 for a loan reset):
+1. `make refresh-seeds` (`scripts/refresh_seeds.py`; `AS_OF=YYYY-MM-DD` to pick the date, default today).
+   It moves only dates that have passed: a loan's `next_reset_date` by whole reset periods until it lies after
+   the date (so the last reset stays in the past and has a benchmark rate); a due invoice by whole weeks, keeping
+   its weekday and payment term, off TARGET holidays, so it has an ECB reference rate. Amounts, currencies and
+   `(synthetic)` labels never change. Running it before anything is due changes nothing.
+2. `make trigger` (fresh rates, then `dbt build` with the new seeds), `make fx-limits`, `make test`.
+3. `make dashboard-screenshot`, `make site`, `make site-screenshots`, then commit and push (the public page
+   redeploys from `main`).
 
 ## Dashboard
 - `make dashboard`: creates the Metabase admin (`METABASE_ADMIN_EMAIL`/`_PASSWORD`) on first run, connects
