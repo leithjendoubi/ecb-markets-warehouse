@@ -12,7 +12,7 @@ DBT=(dbt --no-use-colors)
 P=dbt/ecb_warehouse
 
 echo "::group::pytest integration (loader idempotency, SCD2 snapshot)"
-"$PY" -m pytest -m "integration and not stack and not site" -q
+"$PY" -m pytest -m "integration and not stack and not site and not marts" -q
 echo "::endgroup::"
 
 echo "::group::load real ECB fixtures into raw.* (extract -> fake S3 -> load)"
@@ -21,6 +21,11 @@ echo "::endgroup::"
 
 echo "::group::dbt build (seed, snapshot, models, all tests)"
 "${DBT[@]}" build --project-dir "$P"
+echo "::endgroup::"
+
+echo "::group::FX limit check on the fixture marts (check-fx-limits)"
+"$PY" -m pytest -m marts -q
+"$PY" -m ecb_ingest.cli check-fx-limits
 echo "::endgroup::"
 
 echo "::group::public dashboard page from the fixture marts (build_site.py, read-only user)"

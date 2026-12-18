@@ -42,7 +42,7 @@ warehouse. It then answers two questions a CFO asks every week, for a fictional 
 | **Q3** | What is inflation doing, and what is the real (inflation-adjusted) €STR? | `mart_rates_monthly` |
 | **Q4** | Is today's data complete and fresh? | `mart_pipeline_health` |
 | **Q5** | How much EUR margin have currency moves cost on open invoices? | `mart_fx_exposure` |
-| **Q6** | Which currency exposures have crossed their loss limit today? | `mart_fx_exposure_by_currency`, daily DAG warning (planned) |
+| **Q6** | Which currency exposures have crossed their loss limit today? | `mart_fx_exposure_by_currency`, daily DAG warning |
 | **Q7** | What will the next loan interest reset cost per year? | `mart_loan_repricing` |
 | **Q8** | How much does idle cash lose per year after inflation? | `mart_cash_real_return` |
 
