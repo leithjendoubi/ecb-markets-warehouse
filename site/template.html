@@ -55,6 +55,16 @@
   .pill-flag { display: inline-block; vertical-align: middle; font-size: 12px; font-weight: 600; letter-spacing: 0; padding: 2px 8px; border-radius: 999px; margin-left: 8px; }
   .pill-flag.above { background: #FDF3DC; color: #7A5A12; } .pill-flag.below { background: #E7F5EC; color: #14532D; }
 
+  /* this week's exposure (synthetic company data) */
+  .synth { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase;
+           padding: 2px 8px; border-radius: 999px; background: #FDF3DC; color: #7A5A12; border: 1px solid #E9D29A; white-space: nowrap; }
+  #exp-title { flex-wrap: wrap; }
+  .exposure-note { margin: -6px 0 14px; font-size: 13px; color: var(--text-2); }
+  .kpi.exp .value { font-size: 28px; }
+  .schip { display: inline-block; font-size: 12px; font-weight: 650; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .schip.breach { background: #FDECEC; color: var(--down); } .schip.alert { background: #FDF3DC; color: #7A5A12; }
+  .schip.ok { background: #E7F5EC; color: #166534; }
+
   /* chips & toggles */
   .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 10px 0 6px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -141,6 +151,7 @@
     table.stack td.lead::before { content: none; }
     table.stack.three tr { grid-template-columns: 1fr 1fr 1fr; }
     .tile.s3 { grid-column: span 12; }
+    .kpi.exp { grid-column: span 12; } .kpi.exp .value { font-size: 24px; }
   }
   @media (max-width: 380px) { .s3 { grid-column: span 12; } }
   @media (prefers-reduced-motion: no-preference) { .chip, .seg button { transition: background-color .15s, color .15s; } }
@@ -160,7 +171,19 @@
   </header>
 
   <main>
-    <section aria-labelledby="kpi-title" style="margin-top:0">
+    <section aria-labelledby="exp-title" style="margin-top:0" id="exposure">
+      <h2 id="exp-title">This week’s exposure <span class="synth" title="Made-up company data">Synthetic sample data</span></h2>
+      <p class="exposure-note" id="exp-note"></p>
+      <div class="grid" id="exp-kpis"></div>
+      <div class="grid" style="margin-top:var(--gap)">
+        <article class="card s12" aria-labelledby="exp-fx-title">
+          <h3 id="exp-fx-title">Open invoices: FX gain or loss by currency</h3>
+          <div id="table-exp"></div>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="kpi-title">
       <h2 id="kpi-title" class="sr">Headline figures</h2>
       <div class="grid" id="kpis"></div>
     </section>
@@ -443,6 +466,58 @@
     });
   }
 
+  /* ---------------------------------------------------------------- This week's exposure (synthetic company data) */
+  function fmtEur(v, signed) {
+    if (!isNum(v)) return "n/a";
+    var r = Math.round(v);
+    if (r === 0) return "€0";
+    var body = "€" + Math.abs(r).toLocaleString("en-GB");
+    return r < 0 ? MINUS + body : (signed ? "+" : "") + body;
+  }
+  function renderExposure() {
+    var T = D.treasury || {}, L = T.labels || {}, box = document.getElementById("exp-kpis");
+    document.getElementById("exp-note").textContent = (T.company || "The company") + " is fictional: its invoices, FX limits, " +
+      "loans and cash balances are made up to show what real ECB rates do to a business. Rates are real ECB data" +
+      (T.as_of ? " as of " + fmtDate(T.as_of) : "") + ".";
+    var tiles = [
+      { label: "FX gain or loss on open invoices", value: L.pnl, context: L.pnl_context, cls: dirClass(T.pnl_eur) },
+      { label: "Currency loss limits", value: L.limits, context: L.limits_context, cls: T.breaches ? "down" : (T.alerts ? "flat" : "up") },
+      { label: "Next loan resets", value: L.interest, context: L.interest_context, cls: isNum(T.interest_change_eur) && T.interest_change_eur > 0 ? "down" : "up" },
+      { label: "Idle cash after inflation", value: L.cash, context: L.cash_context, cls: isNum(T.cash_lost_eur) && T.cash_lost_eur > 0 ? "down" : "up" }
+    ];
+    tiles.forEach(function (c) {
+      box.appendChild(el("article", { "class": "card kpi exp s3", "aria-label": c.label + " (synthetic sample data)" }, [
+        el("h3", { "class": "label", text: c.label }),
+        el("p", { "class": "value " + c.cls, text: c.value || "n/a" }),
+        el("p", { "class": "context", text: c.context || "" })
+      ]));
+    });
+    var rows = T.fx || [], tbox = document.getElementById("table-exp"), names = { breach: "Over limit", alert: "Close to limit", ok: "Within limit" };
+    tbox.innerHTML = "";
+    if (!rows.length) { tbox.appendChild(el("p", { "class": "caption", text: "No open invoices." })); return; }
+    var t = el("table", { "class": "stack" });
+    t.appendChild(el("thead", {}, [el("tr", {}, [
+      el("th", { scope: "col", text: "Currency" }), el("th", { scope: "col", "class": "num", text: "Net open amount" }),
+      el("th", { scope: "col", "class": "num", text: "Last 7 days" }), el("th", { scope: "col", "class": "num", text: "Since invoicing" }),
+      el("th", { scope: "col", "class": "num", text: "Limit used" }), el("th", { scope: "col", text: "Status" })])]));
+    var tb = el("tbody");
+    rows.forEach(function (r) {
+      var side = r.net_fcy >= 0 ? " owed to us" : " we owe";
+      tb.appendChild(el("tr", {}, [
+        el("td", { "class": "lead" }, [FX_NAMES[r.code] || r.code, el("span", { "class": "code", text: r.code })]),
+        el("td", { "class": "num", "data-label": "Net open amount", text: fmtNum(Math.abs(r.net_fcy), 0) + " " + r.code + side }),
+        el("td", { "class": "num " + dirClass(r.pnl_7d_eur), "data-label": "Last 7 days", text: fmtEur(r.pnl_7d_eur, true) }),
+        el("td", { "class": "num " + dirClass(r.pnl_eur), "data-label": "Since invoicing", text: fmtEur(r.pnl_eur, true) }),
+        el("td", { "class": "num", "data-label": "Limit used", text: fmtNum(r.limit_used_pct, 0) + " %" }),
+        el("td", { "data-label": "Status" }, [el("span", { "class": "schip " + r.status, text: names[r.status] || r.status })])
+      ]));
+    });
+    t.appendChild(tb);
+    tbox.appendChild(t);
+    tbox.appendChild(el("p", { "class": "caption", text: "Synthetic sample data. Invoices are valued at the ECB reference rate of their " +
+      "invoice date and of the latest rate date; a loss counts against the currency's limit after receivables and payables offset." }));
+  }
+
   /* ---------------------------------------------------------------- Chart A: diverging bars */
   function renderChartA() {
     var box = document.getElementById("chart-a"), rows = (D.fx_ytd || []).filter(function (r) { return isNum(r.ytd_pct); });
@@ -701,7 +776,7 @@
 
   /* ---------------------------------------------------------------- boot */
   document.getElementById("asof").textContent = fmtDate(D.as_of);
-  renderKpis(); renderControlsB(); renderTableC(); renderTableE(); renderFigureG(); renderHealth(); renderFooter();
+  renderExposure(); renderKpis(); renderControlsB(); renderTableC(); renderTableE(); renderFigureG(); renderHealth(); renderFooter();
   function drawCharts() { renderChartA(); renderChartB(); renderChartD(); renderChartF(); }
   drawCharts();
   var lastW = window.innerWidth, timer = null;

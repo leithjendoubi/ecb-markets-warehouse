@@ -78,13 +78,22 @@ the previous run's state instead of mixing fresh and stale data, and the failed 
 `ops.pipeline_runs` (`status = 'failed'`, with the error). Fix the cause and run `make trigger`: the watermark of
 the failed dataset did not move, so the next run fetches everything it missed.
 
+### FX limit warnings (treasury monitor)
+After `dbt build`, the DAG task `check_fx_limits` reads `marts.mart_fx_exposure_by_currency` and logs one
+`WARNING FX limit breached - <currency>: loss EUR … vs limit EUR …` line per breached currency, or
+`FX limits: no breaches`. A breach does not fail the run. Run it by hand with `make fx-limits`. The company
+data behind it is synthetic (seeds `open_invoices`, `fx_limits`; ADR 0010): to try it, lower a
+`max_loss_eur` in `dbt/ecb_warehouse/seeds/fx_limits.csv`, run `make dbt-build` and `make fx-limits`.
+
 ## Dashboard
 - `make dashboard`: creates the Metabase admin (`METABASE_ADMIN_EMAIL`/`_PASSWORD`) on first run, connects
   Metabase to the warehouse as the read-only user (schema `marts` only), and creates/updates every card in
-  `docs/dashboard.md` plus the dashboard "ECB Markets Warehouse". Each card's query is executed once; a SQL
-  error fails the command.
+  `docs/dashboard.md` plus the dashboards "ECB Markets Monitor" and "Treasury" (synthetic company data; cards
+  after the `<!-- dashboard: ... -->` marker). Each card's query is executed once; a SQL error fails the
+  command. CI also runs every card's SQL as the read-only user (`tests/integration/test_dashboard_sql.py`).
 - `make dashboard-screenshot`: enables Metabase public sharing (local instance only) and renders the dashboard
-  to `docs/img/dashboard.png` with headless Chrome/Edge in a throwaway profile.
+  to `docs/img/dashboard.png` and `docs/img/dashboard-treasury.png` with headless Chrome/Edge in a throwaway
+  profile.
 
 ## CI
 `.github/workflows/ci.yml` has three jobs: `lint-unit` (ruff, sqlfluff, offline unit tests), `integration-dbt`
@@ -97,7 +106,8 @@ bash scripts/ci/start_postgres.sh ci-pg "" 5439          # throwaway Postgres on
 CI_WAREHOUSE_PORT=5439 PYTHON=.venv/Scripts/python bash scripts/ci/integration.sh   # (Linux: .venv/bin/python)
 docker rm -f ci-pg
 ```
-Tests marked `stack` (S3 smoke test) need the full compose stack and are not run in CI.
+Tests marked `stack` (S3 smoke test) need the full compose stack and are not run in CI. Tests marked `site`
+and `marts` need built marts and run in CI after `dbt build`.
 
 ## pre-commit
 `pre-commit install` once; hooks: whitespace/EOF/YAML/JSON, large files, private keys, ruff, sqlfluff, and a guard

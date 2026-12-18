@@ -31,3 +31,169 @@ seeds:
         description: Last ECB reference rate date for discontinued currencies.
       - name: notes
         description: Free-text context for the change.
+
+  # ---------------------------------------------------------------- SYNTHETIC company data (ADR 0010)
+  - name: open_invoices
+    description: >
+      SYNTHETIC sample data, not a real company: open foreign-currency invoices of the fictional Acme Trading
+      GmbH, used by the treasury risk monitor (Q5, Q6). One row per invoice. Amounts are in the invoice
+      currency; receivables are money owed to Acme, payables money Acme owes.
+    config:
+      column_types:
+        invoice_id: text
+        counterparty: text
+        currency: varchar(3)
+        amount_fcy: numeric(18, 2)
+        invoice_date: date
+        due_date: date
+        direction: text
+    data_tests:
+      - expression_is_true:
+          arguments:
+            expression: "due_date >= invoice_date"
+    columns:
+      - name: invoice_id
+        description: Invoice number (synthetic).
+        data_tests: [unique, not_null]
+      - name: counterparty
+        description: Customer or supplier name (synthetic, marked as such in the name).
+        data_tests: [not_null]
+      - name: currency
+        description: Invoice currency, ISO 4217; must be a currency with ECB reference rates and an FX limit.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fx_limits')
+                field: currency
+          - relationships:
+              arguments:
+                to: ref('currency_reference')
+                field: currency_code
+      - name: amount_fcy
+        description: Open amount in the invoice currency (always positive; the sign comes from direction).
+        data_tests:
+          - not_null
+          - expression_is_true:
+              arguments:
+                expression: "amount_fcy > 0"
+      - name: invoice_date
+        description: Date the invoice was issued; the FX rate of that day is the booked rate.
+        data_tests: [not_null]
+      - name: due_date
+        description: Date the invoice is due to be paid.
+        data_tests: [not_null]
+      - name: direction
+        description: receivable (Acme is owed the money) or payable (Acme owes it).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [receivable, payable]
+
+  - name: fx_limits
+    description: >
+      SYNTHETIC sample data, not a real company: Acme Trading GmbH's FX loss limits per currency (Q6). The
+      limit applies to the net P&L of all open invoices in that currency since they were issued.
+    config:
+      column_types:
+        currency: varchar(3)
+        max_loss_eur: numeric(18, 2)
+        alert_pct: numeric(5, 2)
+    columns:
+      - name: currency
+        description: ISO 4217 code.
+        data_tests: [unique, not_null]
+      - name: max_loss_eur
+        description: Largest acceptable loss in EUR; a bigger loss is a limit breach.
+        data_tests:
+          - not_null
+          - expression_is_true:
+              arguments:
+                expression: "max_loss_eur > 0"
+      - name: alert_pct
+        description: Early-warning level, as a percent of max_loss_eur (e.g. 75 = alert at 75 % of the limit).
+        data_tests:
+          - not_null
+          - expression_is_true:
+              arguments:
+                expression: "alert_pct > 0 and alert_pct <= 100"
+
+  - name: loans
+    description: >
+      SYNTHETIC sample data, not a real company: Acme Trading GmbH's floating-rate loans (Q7). The rate resets
+      every reset_frequency_months to the benchmark (an ECB rate) plus a fixed spread.
+    config:
+      column_types:
+        loan_id: text
+        facility: text
+        principal_eur: numeric(18, 2)
+        benchmark: text
+        spread_bps: integer
+        reset_frequency_months: integer
+        next_reset_date: date
+    columns:
+      - name: loan_id
+        description: Loan identifier (synthetic).
+        data_tests: [unique, not_null]
+      - name: facility
+        description: Kind of loan (synthetic).
+        data_tests: [not_null]
+      - name: principal_eur
+        description: Outstanding principal in EUR.
+        data_tests:
+          - not_null
+          - expression_is_true:
+              arguments:
+                expression: "principal_eur > 0"
+      - name: benchmark
+        description: >
+          Reference rate the loan resets to: ESTR (euro short-term rate, fct_estr_daily), DFR (deposit facility
+          rate) or MRO (main refinancing rate), both from fct_policy_rate_daily.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [ESTR, DFR, MRO]
+      - name: spread_bps
+        description: Margin over the benchmark in basis points (100 bps = 1 percentage point).
+        data_tests:
+          - not_null
+          - expression_is_true:
+              arguments:
+                expression: "spread_bps >= 0"
+      - name: reset_frequency_months
+        description: Months between two rate resets.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 3, 6, 12]
+                quote: false
+      - name: next_reset_date
+        description: Date of the next rate reset.
+        data_tests: [not_null]
+
+  - name: cash_balances
+    description: >
+      SYNTHETIC sample data, not a real company: Acme Trading GmbH's euro cash accounts and the rate the bank
+      pays on each (Q8).
+    config:
+      column_types:
+        account: text
+        balance_eur: numeric(18, 2)
+        deposit_rate_pct: numeric(6, 3)
+    columns:
+      - name: account
+        description: Account name (synthetic).
+        data_tests: [unique, not_null]
+      - name: balance_eur
+        description: Balance in EUR.
+        data_tests:
+          - not_null
+          - expression_is_true:
+              arguments:
+                expression: "balance_eur >= 0"
+      - name: deposit_rate_pct
+        description: Annual interest rate the bank pays on the balance, percent.
+        data_tests: [not_null]

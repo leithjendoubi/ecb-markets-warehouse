@@ -90,6 +90,24 @@ def test_figures_match_the_marts(built):
     assert len(data["inflation"]["months"]) == months
 
 
+def test_exposure_section_matches_the_treasury_marts_and_is_labelled_synthetic(built):
+    _, page, data, _ = built
+    tr = data["treasury"]
+    with _ro_conn() as conn:
+        pnl, n_ccy = conn.execute("select sum(pnl_eur), count(*) from marts.mart_fx_exposure_by_currency").fetchone()
+        change = conn.execute("select sum(annual_interest_change_eur) from marts.mart_loan_repricing").fetchone()[0]
+        lost = conn.execute("select sum(real_eur_lost_per_year) from marts.mart_cash_real_return").fetchone()[0]
+    assert len(tr["fx"]) == n_ccy > 0
+    assert tr["pnl_eur"] == pytest.approx(float(pnl))
+    assert tr["interest_change_eur"] == pytest.approx(float(change))
+    assert tr["cash_lost_eur"] == pytest.approx(float(lost))
+    assert tr["data_label"] == "synthetic"
+    assert all(r["data_label"] == "synthetic" for k in ("fx", "loans", "cash") for r in tr[k])
+    main = page.split("<main>", 1)[1]
+    assert main.index('id="exposure"') < main.index('id="kpi-title"')  # first section on the page
+    assert "Synthetic sample data" in main.split('id="kpi-title"', 1)[0]
+
+
 def test_read_only_user_cannot_read_raw():
     with _ro_conn() as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
         conn.execute("select 1 from raw.exr limit 1")
@@ -115,3 +133,5 @@ def test_page_renders_without_raw_identifiers(built):
     assert re.findall(r"\bQ[1-4](?:\.\d)?\b", visible) == []
     assert re.findall(r"\b(NaN|undefined|null)\b", visible) == []
     assert "ECB Markets Monitor" in visible
+    assert "This week’s exposure" in visible and "Synthetic sample data" in visible
+    assert "is fictional" in visible  # the explanation is rendered, not only the pill
