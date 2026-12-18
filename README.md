@@ -1,7 +1,8 @@
-# ECB Markets Warehouse
+# ECB Treasury Risk Monitor
 
 Euro exchange rates, ECB policy rates, €STR and euro-area inflation in one tested star schema,
-refreshed every working day from the European Central Bank's official API.
+refreshed every working day from the European Central Bank's official API, and turned into a weekly
+treasury risk view for a fictional company.
 
 **Live dashboard: [ECB Markets Monitor](https://leithjendoubi.github.io/ecb-markets-warehouse/site/)**, a
 public read-only page built from the warehouse marts (nothing to install).
@@ -19,6 +20,19 @@ public read-only page built from the warehouse marts (nothing to install).
   <img alt="Pipeline: ECB Data Portal, raw landing in S3, PostgreSQL, dbt star schema, Metabase. Airflow runs it every working day at 18:00 Berlin time." src="docs/img/pipeline-light.svg" width="100%">
 </picture>
 
+## Business problem
+
+Mid-sized eurozone companies carry foreign-currency invoices and floating-rate loans, but most of them track both
+in spreadsheets. They only learn what a currency move or a rate reset cost them after the money is gone.
+
+This project pulls official ECB data every day (FX rates, €STR, policy rates, HICP) into a tested Postgres
+warehouse. It then answers two questions a CFO asks every week, for a fictional company, **Acme Trading GmbH**
+(all company data is synthetic and labelled as such, see
+[ADR 0010](docs/decisions/0010-synthetic-business-data.md)):
+
+1. *How much margin did currency moves cost on our open invoices, and which exposures crossed our limit?*
+2. *What will our next loan interest reset cost, and how much does idle cash lose after inflation?*
+
 ## What it answers
 
 | | Question | Read it from |
@@ -27,6 +41,13 @@ public read-only page built from the warehouse marts (nothing to install).
 | **Q2** | How do ECB rate decisions line up with €STR and FX moves? | `fct_policy_rate_daily`, `fct_estr_daily` |
 | **Q3** | What is inflation doing, and what is the real (inflation-adjusted) €STR? | `mart_rates_monthly` |
 | **Q4** | Is today's data complete and fresh? | `mart_pipeline_health` |
+| **Q5** | How much EUR margin have currency moves cost on open invoices? | `mart_fx_exposure` (planned) |
+| **Q6** | Which currency exposures have crossed their loss limit today? | `mart_fx_exposure`, daily DAG warning (planned) |
+| **Q7** | What will the next loan interest reset cost per year? | `mart_loan_repricing` (planned) |
+| **Q8** | How much does idle cash lose per year after inflation? | `mart_cash_real_return` (planned) |
+
+Q1 to Q4 use only ECB data. Q5 to Q8 combine ECB data with **synthetic** company data for Acme Trading GmbH
+(invoices, FX limits, loans, cash balances), kept in dbt seed files.
 
 [![ECB Markets Monitor, the public dashboard page](docs/img/site-desktop.png)](https://leithjendoubi.github.io/ecb-markets-warehouse/site/)
 
@@ -166,6 +187,7 @@ erDiagram
 | [0007](docs/decisions/0007-policy-rate-forward-fill.md) | Bounded forward fill: the 2000 to 2008 MRO gap stays empty |
 | [0008](docs/decisions/0008-incremental-facts.md) | Incremental facts read extra history so they match a full refresh |
 | [0009](docs/decisions/0009-public-static-dashboard.md) | Public dashboard as a static page on GitHub Pages, built from the marts |
+| [0010](docs/decisions/0010-synthetic-business-data.md) | Company data for the treasury questions is synthetic, kept in seeds and labelled everywhere |
 
 </details>
 
