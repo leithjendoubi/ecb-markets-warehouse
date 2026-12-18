@@ -41,8 +41,8 @@ warehouse. It then answers two questions a CFO asks every week, for a fictional 
 | **Q2** | How do ECB rate decisions line up with €STR and FX moves? | `fct_policy_rate_daily`, `fct_estr_daily` |
 | **Q3** | What is inflation doing, and what is the real (inflation-adjusted) €STR? | `mart_rates_monthly` |
 | **Q4** | Is today's data complete and fresh? | `mart_pipeline_health` |
-| **Q5** | How much EUR margin have currency moves cost on open invoices? | `mart_fx_exposure` (planned) |
-| **Q6** | Which currency exposures have crossed their loss limit today? | `mart_fx_exposure`, daily DAG warning (planned) |
+| **Q5** | How much EUR margin have currency moves cost on open invoices? | `mart_fx_exposure` |
+| **Q6** | Which currency exposures have crossed their loss limit today? | `mart_fx_exposure_by_currency`, daily DAG warning (planned) |
 | **Q7** | What will the next loan interest reset cost per year? | `mart_loan_repricing` (planned) |
 | **Q8** | How much does idle cash lose per year after inflation? | `mart_cash_real_return` (planned) |
 
@@ -169,6 +169,8 @@ erDiagram
 | `mart_fx_performance` | currency × month | month and year-to-date change, 30-day volatility (daily and annualised) |
 | `mart_pipeline_health` | dataset × run day | loads, rows, failures, newest observation |
 | `mart_pipeline_run_stats` | one row | run time of the five most recent incremental DAG runs |
+| `mart_fx_exposure` | open invoice (synthetic) | EUR value at the invoice-date rate vs the newest rate, P&L since invoicing and over 7 days |
+| `mart_fx_exposure_by_currency` | currency (synthetic) | net position, P&L, limit use, status ok / alert / breach |
 
 </details>
 
@@ -188,6 +190,7 @@ erDiagram
 | [0008](docs/decisions/0008-incremental-facts.md) | Incremental facts read extra history so they match a full refresh |
 | [0009](docs/decisions/0009-public-static-dashboard.md) | Public dashboard as a static page on GitHub Pages, built from the marts |
 | [0010](docs/decisions/0010-synthetic-business-data.md) | Company data for the treasury questions is synthetic, kept in seeds and labelled everywhere |
+| [0011](docs/decisions/0011-fx-exposure-valuation.md) | FX exposure valued at ECB reference rates; loss limits apply to the net position per currency |
 
 </details>
 

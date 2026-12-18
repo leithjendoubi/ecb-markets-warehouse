@@ -31,3 +31,90 @@ seeds:
         description: Last ECB reference rate date for discontinued currencies.
       - name: notes
         description: Free-text context for the change.
+
+  # ---------------------------------------------------------------- SYNTHETIC company data (ADR 0010)
+  - name: open_invoices
+    description: >
+      SYNTHETIC sample data, not a real company: open foreign-currency invoices of the fictional Acme Trading
+      GmbH, used by the treasury risk monitor (Q5, Q6). One row per invoice. Amounts are in the invoice
+      currency; receivables are money owed to Acme, payables money Acme owes.
+    config:
+      column_types:
+        invoice_id: text
+        counterparty: text
+        currency: varchar(3)
+        amount_fcy: numeric(18, 2)
+        invoice_date: date
+        due_date: date
+        direction: text
+    data_tests:
+      - expression_is_true:
+          arguments:
+            expression: "due_date >= invoice_date"
+    columns:
+      - name: invoice_id
+        description: Invoice number (synthetic).
+        data_tests: [unique, not_null]
+      - name: counterparty
+        description: Customer or supplier name (synthetic, marked as such in the name).
+        data_tests: [not_null]
+      - name: currency
+        description: Invoice currency, ISO 4217; must be a currency with ECB reference rates and an FX limit.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fx_limits')
+                field: currency
+          - relationships:
+              arguments:
+                to: ref('currency_reference')
+                field: currency_code
+      - name: amount_fcy
+        description: Open amount in the invoice currency (always positive; the sign comes from direction).
+        data_tests:
+          - not_null
+          - expression_is_true:
+              arguments:
+                expression: "amount_fcy > 0"
+      - name: invoice_date
+        description: Date the invoice was issued; the FX rate of that day is the booked rate.
+        data_tests: [not_null]
+      - name: due_date
+        description: Date the invoice is due to be paid.
+        data_tests: [not_null]
+      - name: direction
+        description: receivable (Acme is owed the money) or payable (Acme owes it).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [receivable, payable]
+
+  - name: fx_limits
+    description: >
+      SYNTHETIC sample data, not a real company: Acme Trading GmbH's FX loss limits per currency (Q6). The
+      limit applies to the net P&L of all open invoices in that currency since they were issued.
+    config:
+      column_types:
+        currency: varchar(3)
+        max_loss_eur: numeric(18, 2)
+        alert_pct: numeric(5, 2)
+    columns:
+      - name: currency
+        description: ISO 4217 code.
+        data_tests: [unique, not_null]
+      - name: max_loss_eur
+        description: Largest acceptable loss in EUR; a bigger loss is a limit breach.
+        data_tests:
+          - not_null
+          - expression_is_true:
+              arguments:
+                expression: "max_loss_eur > 0"
+      - name: alert_pct
+        description: Early-warning level, as a percent of max_loss_eur (e.g. 75 = alert at 75 % of the limit).
+        data_tests:
+          - not_null
+          - expression_is_true:
+              arguments:
+                expression: "alert_pct > 0 and alert_pct <= 100"

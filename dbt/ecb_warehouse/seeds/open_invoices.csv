@@ -1,0 +1,12 @@
+invoice_id,counterparty,currency,amount_fcy,invoice_date,due_date,direction
+AR-2026-1041,Harbor Point Imports Inc. (synthetic),USD,420000.00,2026-10-05,2027-01-04,receivable
+AR-2026-1077,Lakeshore Retail Corp. (synthetic),USD,185000.00,2026-11-12,2027-02-10,receivable
+AP-2026-0533,Pacific Components LLC (synthetic),USD,260000.00,2026-11-20,2027-01-19,payable
+AR-2026-1102,Thames Valley Foods Ltd (synthetic),GBP,310000.00,2026-10-21,2027-01-19,receivable
+AP-2026-0548,Midlands Packaging plc (synthetic),GBP,95000.00,2026-12-02,2027-01-31,payable
+AP-2026-0512,Alpen Maschinen AG (synthetic),CHF,540000.00,2026-10-14,2027-01-12,payable
+AR-2026-1118,Zurich Gourmet SA (synthetic),CHF,120000.00,2026-11-25,2027-01-24,receivable
+AP-2026-0561,Shenzhen Brightway Electronics (synthetic),CNY,3800000.00,2026-11-03,2027-02-01,payable
+AR-2026-1125,Osaka Trading Co. (synthetic),JPY,46000000,2026-11-18,2027-02-16,receivable
+AR-2026-1131,Wisla Distribution Sp. z o.o. (synthetic),PLN,1250000.00,2026-12-07,2027-02-05,receivable
+AP-2026-0570,Nordic Timber AB (synthetic),SEK,2900000.00,2026-12-09,2027-03-09,payable
