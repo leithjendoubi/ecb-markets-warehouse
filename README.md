@@ -89,7 +89,7 @@ Backfills, checks and troubleshooting are in the [runbook](docs/runbook.md).
   changes nothing. CI checks that a full refresh and an incremental run give the same checksums.
 - **Nothing is overwritten.** Every API response lands unchanged in S3, and every ECB revision stays in `raw`.
 - **Tested.** `dbt build` passes on the full history: 266 nodes (233 data tests, 6 dbt unit tests with
-  hand-checked treasury figures), no errors, one warning (see below). 127 unit tests run offline, with saved
+  hand-checked treasury figures), no errors, one warning (see below). 136 unit tests run offline, with saved
   real API responses in place of the live API.
 - **Watched.** After `dbt build`, the DAG's `check_fx_limits` task logs a warning for every currency whose FX
   loss is over its limit (`make fx-limits` runs it by hand).
@@ -270,8 +270,8 @@ Known limitations:
 - SCD2 versions are only as fine-grained as the snapshot runs, and the first version is back-dated to 1999.
 - Metabase shows at most 2,000 rows per question, so the long policy-rate chart is weekly.
 - The treasury figures are a weekly risk view, not accounting: ECB reference rates are mid rates, loans use
-  simple interest without floors or compounding, and the seed dates need a refresh as invoices fall due and
-  loans reset ([ADR 0011](docs/decisions/0011-fx-exposure-valuation.md),
+  simple interest without floors or compounding, and the seed dates need a monthly `make refresh-seeds` as
+  invoices fall due and loans reset ([ADR 0011](docs/decisions/0011-fx-exposure-valuation.md),
   [ADR 0012](docs/decisions/0012-loan-repricing-and-cash-real-return.md)).
 - Security is local-only: Metabase reads `marts` through a read-only user, but credentials live in `.env`.
 
