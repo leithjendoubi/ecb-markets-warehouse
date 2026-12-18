@@ -60,12 +60,12 @@ library) built by `make site` from the `marts` schema with the read-only user an
 `docs/site/` ([ADR 0009](docs/decisions/0009-public-static-dashboard.md)). Mobile view:
 [docs/img/site-mobile.png](docs/img/site-mobile.png).
 
-<img alt="Metabase dashboard: euro vs major currencies, EUR/USD, GBP and CHF rates, latest rates, ECB key rates and €STR" src="docs/img/dashboard-overview.png" width="100%">
+<img alt="Metabase dashboard ECB Markets Monitor: headline figures (EUR/USD, ECB deposit rate, €STR, inflation), how the euro moved this year, the euro against major currencies and the latest rates" src="docs/img/dashboard-overview.png" width="100%">
 
 **Metabase** (local, interactive) asks the same questions in 14 SQL cards on the `marts` schema, defined as
 code in [docs/dashboard.md](docs/dashboard.md). [Full dashboard](docs/img/dashboard.png). A second dashboard,
-**Treasury**, has one tile per treasury question (Q5 to Q8) and a "synthetic sample data" banner above them;
-`make dashboard-screenshot` renders it to `docs/img/dashboard-treasury.png`.
+**Treasury**, has one tile per treasury question (Q5 to Q8) and a "synthetic sample data" banner above them
+([screenshot](docs/img/dashboard-treasury.png)). `make dashboard-screenshot` renders all three images.
 
 ## Run it
 
@@ -74,7 +74,7 @@ You need Docker with Compose v2 and GNU make (on Windows: `scoop install make`).
 ```bash
 cp .env.example .env   # local-only passwords
 make up                # starts Postgres, SeaweedFS, Airflow and Metabase
-make demo              # loads the full history and builds the dashboard
+make demo              # loads the full history and builds both Metabase dashboards
 ```
 
 Open Metabase at http://localhost:3000 and Airflow at http://localhost:8080 (logins are in `.env`).
@@ -89,7 +89,7 @@ Backfills, checks and troubleshooting are in the [runbook](docs/runbook.md).
   changes nothing. CI checks that a full refresh and an incremental run give the same checksums.
 - **Nothing is overwritten.** Every API response lands unchanged in S3, and every ECB revision stays in `raw`.
 - **Tested.** `dbt build` passes on the full history: 266 nodes (233 data tests, 6 dbt unit tests with
-  hand-checked treasury figures), no errors, one warning (see below). 109 unit tests run offline, with saved
+  hand-checked treasury figures), no errors, one warning (see below). 127 unit tests run offline, with saved
   real API responses in place of the live API.
 - **Watched.** After `dbt build`, the DAG's `check_fx_limits` task logs a warning for every currency whose FX
   loss is over its limit (`make fx-limits` runs it by hand).
@@ -232,7 +232,7 @@ erDiagram
 <summary><b>Idempotency proof and run time</b></summary>
 <br>
 
-Measured on 24 November 2026 with the scripts named here.
+Idempotency checks measured on 24 November 2026, run time on 18 December 2026, with the scripts named here.
 
 - **Re-running a day:** raw row counts and checksums (`scripts/raw_counts.sql`) are identical afterwards;
   incremental loads find nothing new and log `no_data`.
@@ -245,8 +245,8 @@ Measured on 24 November 2026 with the scripts named here.
 
 **Run time** (`make benchmark`, 18 Dec 2026): median 60.7 s, from 30.1 s to 188.4 s, over the five most recent
 incremental runs (11-18 Dec 2026, scheduled and manual, some loading new data), on a Windows 11 laptop with
-Docker Desktop. That is the fixed cost of a daily run: API checks,
-loads, `dbt build` and the freshness check. The page footer shows the same figure from
+Docker Desktop. That is the fixed cost of a daily run: API checks, loads, `dbt build`, the freshness check and
+the FX limit check. The page footer shows the same figure from
 `marts.mart_pipeline_run_stats`.
 
 </details>

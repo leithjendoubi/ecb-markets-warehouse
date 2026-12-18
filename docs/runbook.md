@@ -23,7 +23,7 @@ How to run, operate and debug the local stack.
 | Service | URL | Login |
 |---|---|---|
 | Airflow 3 API server / UI | http://localhost:8080 | `AIRFLOW_ADMIN_USER` / `AIRFLOW_ADMIN_PASSWORD` from `.env` |
-| Metabase | http://localhost:3000 | created on first visit |
+| Metabase | http://localhost:3000 | `METABASE_ADMIN_EMAIL` / `METABASE_ADMIN_PASSWORD` from `.env` (created by `make dashboard`) |
 | SeaweedFS S3 API | http://localhost:8333 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` from `.env` |
 | PostgreSQL 16 | localhost:5432 | `WAREHOUSE_USER` / `WAREHOUSE_PASSWORD` (db `warehouse`) |
 
@@ -85,15 +85,28 @@ After `dbt build`, the DAG task `check_fx_limits` reads `marts.mart_fx_exposure_
 data behind it is synthetic (seeds `open_invoices`, `fx_limits`; ADR 0010): to try it, lower a
 `max_loss_eur` in `dbt/ecb_warehouse/seeds/fx_limits.csv`, run `make dbt-build` and `make fx-limits`.
 
+### Refresh the synthetic company data
+The Acme Trading GmbH seeds (ADR 0010) have fixed dates. As time passes, invoices fall due and loan resets move
+into the past; the marts show that (`days_to_due`, `days_to_next_reset` turn negative) instead of hiding it.
+To refresh them, keep every `(synthetic)` label and change only dates:
+1. `dbt/ecb_warehouse/seeds/open_invoices.csv`: move `invoice_date` to recent ECB working days and `due_date`
+   30 to 90 days after it. `invoice_date` must have an ECB reference rate, so avoid weekends and TARGET holidays.
+2. `dbt/ecb_warehouse/seeds/loans.csv`: move each `next_reset_date` forward by its `reset_frequency_months`
+   until it lies in the future.
+3. `make dbt-build`, `make fx-limits`, `make test` and `make test-integration`, then `make dashboard-screenshot`,
+   `make site` and `make site-screenshots`, and commit.
+
 ## Dashboard
 - `make dashboard`: creates the Metabase admin (`METABASE_ADMIN_EMAIL`/`_PASSWORD`) on first run, connects
   Metabase to the warehouse as the read-only user (schema `marts` only), and creates/updates every card in
   `docs/dashboard.md` plus the dashboards "ECB Markets Monitor" and "Treasury" (synthetic company data; cards
   after the `<!-- dashboard: ... -->` marker). Each card's query is executed once; a SQL error fails the
   command. CI also runs every card's SQL as the read-only user (`tests/integration/test_dashboard_sql.py`).
-- `make dashboard-screenshot`: enables Metabase public sharing (local instance only) and renders the dashboard
-  to `docs/img/dashboard.png` and `docs/img/dashboard-treasury.png` with headless Chrome/Edge in a throwaway
-  profile.
+- `make dashboard-screenshot`: enables Metabase public sharing (local instance only) and renders
+  `docs/img/dashboard.png` (full page), `docs/img/dashboard-overview.png` (its top, shown in the README) and
+  `docs/img/dashboard-treasury.png` with headless Chrome/Edge in a throwaway profile.
+- Layout rules are unit-tested: tiles must fit the 24-column grid without overlapping, and tables with 7 or more
+  columns must be full width (narrower ones are clipped on the right).
 
 ## CI
 `.github/workflows/ci.yml` has three jobs: `lint-unit` (ruff, sqlfluff, offline unit tests), `integration-dbt`
@@ -114,7 +127,10 @@ and `marts` need built marts and run in CI after `dbt build`.
 that refuses to commit `.env`. `tests/fixtures/` is excluded (real API responses are kept byte-for-byte).
 
 ## Public dashboard page (GitHub Pages)
+Live at https://leithjendoubi.github.io/ecb-markets-warehouse/site/ (Pages source: branch `main`, folder `/docs`;
+`docs/.nojekyll` is not needed because nothing under `docs/` starts with `_`).
 - `make site`: builds `docs/site/index.html` from the marts as the read-only user (inside the stack; includes
   `dbt parse` so the test count is current). Commit the file to publish it; GitHub Pages serves `main` / `docs`.
 - `make site-screenshots`: `docs/img/site-desktop.png` (1280 px) and `docs/img/site-mobile.png` (390 px).
-- The page is a snapshot: refresh it after a DAG run with `make site` and a commit.
+- The page is a snapshot: refresh it after a DAG run with `make site` and a commit. GitHub Pages redeploys on
+  every push to `main` (about a minute; see the "pages build and deployment" workflow in the Actions tab).

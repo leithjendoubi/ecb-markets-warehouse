@@ -1,4 +1,7 @@
-"""Screenshot the Metabase dashboards into docs/img/ (dashboard.png, dashboard-treasury.png) with headless Chrome/Edge.
+"""Screenshot the Metabase dashboards into docs/img/ with headless Chrome/Edge.
+
+dashboard.png (full page), dashboard-overview.png (top of the same dashboard, shown in the README) and
+dashboard-treasury.png.
 
     python scripts/dashboard_screenshot.py     # make dashboard-screenshot
 
@@ -16,11 +19,13 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-# dashboard name in docs/dashboard.md -> (screenshot file, window size)
-SHOTS = {
-    "ECB Markets Monitor": (ROOT / "docs/img/dashboard.png", "1600,2560"),
-    "Treasury": (ROOT / "docs/img/dashboard-treasury.png", "1600,1700"),
-}
+# (dashboard name in docs/dashboard.md, screenshot file, window size). Headless Chrome captures the window
+# only, so a short window gives the top of a dashboard.
+SHOTS = [
+    ("ECB Markets Monitor", ROOT / "docs/img/dashboard.png", "1600,2560"),
+    ("ECB Markets Monitor", ROOT / "docs/img/dashboard-overview.png", "1280,1000"),
+    ("Treasury", ROOT / "docs/img/dashboard-treasury.png", "1600,1700"),
+]
 CANDIDATES = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -46,7 +51,7 @@ def main() -> int:
     )  # fmt: skip
     dashboards = json.loads(setup.stdout.strip().splitlines()[-1])["dashboards"]
     browser = find_browser()
-    for name, (out, size) in SHOTS.items():
+    for name, out, size in SHOTS:
         url = dashboards[name]["public_url"]
         out.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory() as profile:
