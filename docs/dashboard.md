@@ -284,12 +284,12 @@ The treasury risk monitor (Q5-Q8) for the fictional **Acme Trading GmbH**. **All
 first text card; market data is the real ECB data. One tile per question. Screenshot:
 `docs/img/dashboard-treasury.png` (`make dashboard-screenshot`).
 
-<!-- text: {"text": "## Treasury risk monitor · Acme Trading GmbH\n**Synthetic sample data:** the company's invoices, FX limits, loans and cash balances are made up. Exchange rates, ECB rates, €STR and inflation are real ECB data.", "row": 0, "col": 0, "w": 24, "h": 2} -->
+<!-- text: {"text": "## Treasury risk monitor · Acme Trading GmbH\n**Synthetic sample data:** the company's invoices, FX limits, loans and cash balances are made up. Exchange rates, ECB rates, €STR and inflation are real ECB data.", "row": 0, "col": 0, "w": 24, "h": 3} -->
 
 Q5: margin won or lost on open invoices since they were issued, and in the last 7 days.
 
 ### FX gain or loss on open invoices by currency (€)
-<!-- card: {"display": "row", "x": "currency", "y": ["pnl_eur", "pnl_7d_eur"], "row": 2, "col": 0, "w": 12, "h": 8,
+<!-- card: {"display": "row", "x": "currency", "y": ["pnl_eur", "pnl_7d_eur"], "row": 3, "col": 0, "w": 24, "h": 10,
      "columns": {"currency": "Currency",
                  "pnl_eur": {"title": "Since invoicing", "decimals": 0, "prefix": "€"},
                  "pnl_7d_eur": {"title": "Last 7 days", "decimals": 0, "prefix": "€"}},
@@ -306,7 +306,7 @@ order by pnl_eur
 Q6: which currencies are over (breach) or close to (alert) their loss limit.
 
 ### FX loss limits by currency
-<!-- card: {"display": "table", "row": 2, "col": 12, "w": 12, "h": 8,
+<!-- card: {"display": "table", "row": 13, "col": 0, "w": 24, "h": 8,
      "columns": {"currency": "Currency", "status": "Status",
                  "net_position": {"title": "Net open position", "decimals": 0},
                  "loss_eur": {"title": "Loss", "decimals": 0, "prefix": "€"},
@@ -329,7 +329,7 @@ order by limit_used_pct desc, currency_code
 Q7: what each floating-rate loan will cost per year after its next reset, at today's benchmark.
 
 ### Next loan rate resets
-<!-- card: {"display": "table", "row": 10, "col": 0, "w": 24, "h": 5,
+<!-- card: {"display": "table", "row": 21, "col": 0, "w": 24, "h": 5,
      "columns": {"loan": "Loan", "benchmark": "Benchmark", "next_reset": "Next reset",
                  "principal": {"title": "Principal", "decimals": 0, "prefix": "€"},
                  "rate_now_pays": {"title": "Rate paid now", "decimals": 2, "suffix": " %"},
@@ -352,7 +352,7 @@ order by next_reset_date
 Q8: what idle cash loses per year after inflation (deposit rate minus the latest euro-area inflation).
 
 ### Idle cash after inflation
-<!-- card: {"display": "table", "row": 15, "col": 0, "w": 24, "h": 5,
+<!-- card: {"display": "table", "row": 26, "col": 0, "w": 24, "h": 5,
      "columns": {"account": "Account",
                  "balance": {"title": "Balance", "decimals": 0, "prefix": "€"},
                  "deposit_rate": {"title": "Deposit rate", "decimals": 2, "suffix": " %"},

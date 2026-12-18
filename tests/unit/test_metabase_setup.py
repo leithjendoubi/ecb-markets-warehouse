@@ -109,3 +109,24 @@ def test_real_dashboard_doc_is_plain_english_and_reads_marts_only():
     for c in cards:
         _check_card(c)
     assert sum(1 for c in cards if c.display == "scalar" and c.row == 0) == 4  # headline row (§7)
+
+
+def test_dashboard_tiles_fit_the_grid_and_do_not_overlap():
+    for dash in _dashboards().values():
+        tiles = [(t.name, t.row, t.col, t.w, t.h) for t in dash.cards]
+        tiles += [(t.text.split("\n")[0], t.row, t.col, t.w, t.h) for t in dash.texts]
+        cells: dict[tuple[int, int], str] = {}
+        for name, row, col, w, h in tiles:
+            assert col + w <= 24, (dash.name, name)  # Metabase's grid is 24 columns wide
+            for r in range(row, row + h):
+                for c in range(col, col + w):
+                    assert (r, c) not in cells, (dash.name, name, cells.get((r, c)))
+                    cells[(r, c)] = name
+
+
+def test_wide_tables_span_the_full_width():
+    # A 7-column table in a half-width tile is clipped on the right (seen in the Treasury screenshot).
+    for dash in _dashboards().values():
+        for c in dash.cards:
+            if c.display == "table" and len(c.columns) >= 7:
+                assert c.w == 24, (dash.name, c.name)

@@ -240,11 +240,12 @@ Measured on 24 November 2026 with the scripts named here.
   and checksums both times (exr 5,090, est 1,018, fm 2,190, hicp 23 rows), because backfill load ids are fixed.
 - **Full refresh = incremental:** `scripts/checksum.sql` and `scripts/fact_checksums.sql` return the same
   result after an incremental run, after deleting the last 20 days and running incrementally, and after
-  `dbt build --full-refresh` (`fct_fx_rate_daily`: 30,450 rows, md5 `f025dcf3c13a34e30c3201007da042f8`).
+  `dbt build --full-refresh` (24 Nov 2026, `fct_fx_rate_daily`: 30,450 rows, md5 `f025dcf3c13a34e30c3201007da042f8`).
   CI repeats this check on every push.
 
-**Run time** (`make benchmark`): median 27.9 s, from 26.0 s to 61.4 s, over the five most recent incremental
-runs, mostly finding no new data, on a Windows 11 laptop with Docker Desktop. That is the fixed cost of a daily run: API checks,
+**Run time** (`make benchmark`, 18 Dec 2026): median 60.7 s, from 30.1 s to 188.4 s, over the five most recent
+incremental runs (11-18 Dec 2026, scheduled and manual, some loading new data), on a Windows 11 laptop with
+Docker Desktop. That is the fixed cost of a daily run: API checks,
 loads, `dbt build` and the freshness check. The page footer shows the same figure from
 `marts.mart_pipeline_run_stats`.
 

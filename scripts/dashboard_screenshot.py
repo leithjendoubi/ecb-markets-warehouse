@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # dashboard name in docs/dashboard.md -> (screenshot file, window size)
 SHOTS = {
     "ECB Markets Monitor": (ROOT / "docs/img/dashboard.png", "1600,2560"),
-    "Treasury": (ROOT / "docs/img/dashboard-treasury.png", "1600,1400"),
+    "Treasury": (ROOT / "docs/img/dashboard-treasury.png", "1600,1700"),
 }
 CANDIDATES = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
