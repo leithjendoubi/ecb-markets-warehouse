@@ -21,7 +21,7 @@ WAREHOUSE_DB ?= warehouse
 PSQL := $(COMPOSE) exec -T postgres psql -v ON_ERROR_STOP=1 -U $(WAREHOUSE_USER) -d $(WAREHOUSE_DB)
 
 .PHONY: help env venv build up down logs ps stats psql migrate test test-integration lint format \
-        demo dbt-build dbt-docs docs-check dashboard dashboard-screenshot site site-screenshots freshness dag-test trigger backfill checksum benchmark clean
+        demo dbt-build dbt-docs docs-check dashboard dashboard-screenshot site site-screenshots fx-limits freshness dag-test trigger backfill checksum benchmark clean
 
 help:
 	@echo "make up | down | logs | psql | test | lint | dbt-build | backfill START=YYYY-MM-DD END=YYYY-MM-DD"
@@ -107,6 +107,10 @@ site:
 ## Screenshots of the page at 1280 px and 390 px (docs/img/site-desktop.png, site-mobile.png).
 site-screenshots:
 	$(PY) scripts/site_screenshot.py
+
+## Log breached FX loss limits from marts.mart_fx_exposure_by_currency (the DAG's check_fx_limits task).
+fx-limits:
+	$(AF) $(PIPE)/python -m ecb_ingest.cli check-fx-limits
 
 freshness:
 	$(DBT) source freshness --project-dir /opt/project/dbt/ecb_warehouse

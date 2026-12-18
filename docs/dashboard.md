@@ -274,3 +274,101 @@ from marts.mart_pipeline_health
 group by dataset
 order by min(case dataset when 'exr' then 1 when 'est' then 2 when 'fm' then 3 else 4 end)
 ```
+
+<!-- dashboard: {"name": "Treasury", "description": "Treasury risk monitor for Acme Trading GmbH. SYNTHETIC SAMPLE DATA: the company's invoices, FX limits, loans and cash balances are made up (ADR 0010); exchange rates, ECB rates, €STR and inflation are real ECB data. Defined in docs/dashboard.md, created by scripts/metabase_setup.py."} -->
+
+# Metabase dashboard: "Treasury"
+
+The treasury risk monitor (Q5-Q8) for the fictional **Acme Trading GmbH**. **All company data is synthetic**
+(seeds `open_invoices`, `fx_limits`, `loans`, `cash_balances`; ADR 0010) and the dashboard says so in its
+first text card; market data is the real ECB data. One tile per question. Screenshot:
+`docs/img/dashboard-treasury.png` (`make dashboard-screenshot`).
+
+<!-- text: {"text": "## Treasury risk monitor · Acme Trading GmbH\n**Synthetic sample data:** the company's invoices, FX limits, loans and cash balances are made up. Exchange rates, ECB rates, €STR and inflation are real ECB data.", "row": 0, "col": 0, "w": 24, "h": 3} -->
+
+Q5: margin won or lost on open invoices since they were issued, and in the last 7 days.
+
+### FX gain or loss on open invoices by currency (€)
+<!-- card: {"display": "row", "x": "currency", "y": ["pnl_eur", "pnl_7d_eur"], "row": 3, "col": 0, "w": 24, "h": 10,
+     "columns": {"currency": "Currency",
+                 "pnl_eur": {"title": "Since invoicing", "decimals": 0, "prefix": "€"},
+                 "pnl_7d_eur": {"title": "Last 7 days", "decimals": 0, "prefix": "€"}},
+     "colors": {"pnl_eur": "#1E3A8A", "pnl_7d_eur": "#93C5FD"}} -->
+```sql
+select
+    currency_code as currency,
+    pnl_eur,
+    pnl_7d_eur
+from marts.mart_fx_exposure_by_currency
+order by pnl_eur
+```
+
+Q6: which currencies are over (breach) or close to (alert) their loss limit.
+
+### FX loss limits by currency
+<!-- card: {"display": "table", "row": 13, "col": 0, "w": 24, "h": 8,
+     "columns": {"currency": "Currency", "status": "Status",
+                 "net_position": {"title": "Net open position", "decimals": 0},
+                 "loss_eur": {"title": "Loss", "decimals": 0, "prefix": "€"},
+                 "limit_eur": {"title": "Limit", "decimals": 0, "prefix": "€"},
+                 "limit_used_pct": {"title": "Limit used", "decimals": 0, "suffix": " %"},
+                 "rates_as_of": "Rates as of"}} -->
+```sql
+select
+    currency_code as currency,
+    case limit_status when 'breach' then 'Over limit' when 'alert' then 'Close to limit' else 'OK' end as status,
+    net_amount_fcy as net_position,
+    loss_eur,
+    max_loss_eur as limit_eur,
+    limit_used_pct,
+    as_of_date as rates_as_of
+from marts.mart_fx_exposure_by_currency
+order by limit_used_pct desc, currency_code
+```
+
+Q7: what each floating-rate loan will cost per year after its next reset, at today's benchmark.
+
+### Next loan rate resets
+<!-- card: {"display": "table", "row": 21, "col": 0, "w": 24, "h": 5,
+     "columns": {"loan": "Loan", "benchmark": "Benchmark", "next_reset": "Next reset",
+                 "principal": {"title": "Principal", "decimals": 0, "prefix": "€"},
+                 "rate_now_pays": {"title": "Rate paid now", "decimals": 2, "suffix": " %"},
+                 "rate_at_next_reset": {"title": "Rate at next reset", "decimals": 2, "suffix": " %"},
+                 "change_per_year": {"title": "Change in interest per year", "decimals": 0, "prefix": "€"}}} -->
+```sql
+select
+    facility as loan,
+    case benchmark when 'ESTR' then '€STR' when 'DFR' then 'ECB deposit rate' else 'ECB main refinancing rate' end
+        as benchmark,
+    next_reset_date as next_reset,
+    principal_eur as principal,
+    all_in_at_reset_pct as rate_now_pays,
+    all_in_now_pct as rate_at_next_reset,
+    annual_interest_change_eur as change_per_year
+from marts.mart_loan_repricing
+order by next_reset_date
+```
+
+Q8: what idle cash loses per year after inflation (deposit rate minus the latest euro-area inflation).
+
+### Idle cash after inflation
+<!-- card: {"display": "table", "row": 26, "col": 0, "w": 24, "h": 5,
+     "columns": {"account": "Account",
+                 "balance": {"title": "Balance", "decimals": 0, "prefix": "€"},
+                 "deposit_rate": {"title": "Deposit rate", "decimals": 2, "suffix": " %"},
+                 "inflation": {"title": "Inflation", "decimals": 1, "suffix": " %"},
+                 "real_rate": {"title": "Real rate", "decimals": 2, "suffix": " %"},
+                 "lost_per_year": {"title": "Lost to inflation per year", "decimals": 0, "prefix": "€"},
+                 "extra_at_estr": {"title": "Extra interest at €STR per year", "decimals": 0, "prefix": "€"}}} -->
+```sql
+select
+    account,
+    balance_eur as balance,
+    deposit_rate_pct as deposit_rate,
+    hicp_yoy_pct as inflation,
+    real_rate_pct as real_rate,
+    real_eur_lost_per_year as lost_per_year,
+    extra_interest_at_estr_eur_per_year as extra_at_estr
+from marts.mart_cash_real_return
+order by real_eur_lost_per_year desc
+```

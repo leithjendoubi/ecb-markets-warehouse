@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs/site/index.html"
 OUT_DIR = ROOT / "docs/img"
 MOBILE_WIDTH, WINDOW_MIN = 390, 520
-MOBILE_SCALE = 1.5  # device pixels per css px; keeps the PNG under the 1 MB pre-commit limit
+MOBILE_SCALE = 1.2  # device pixels per css px; keeps the PNG under the 1 MB pre-commit limit (page is taller now)
 
 sys.path.insert(0, str(ROOT / "scripts"))
 from dashboard_screenshot import find_browser  # noqa: E402

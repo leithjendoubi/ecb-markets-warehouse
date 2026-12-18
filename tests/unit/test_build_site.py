@@ -53,7 +53,47 @@ CONTRACT_EXAMPLE = {
         }
     ],  # fmt: skip
     "build": {"dbt_tests": 115, "median_run_s": 27.9},
+    "treasury": {
+        "data_label": "synthetic",
+        "fx": [
+            {
+                "code": "CNY",
+                "net_fcy": -3800000.0,
+                "pnl_eur": -19663.59,
+                "pnl_7d_eur": -4449.04,
+                "limit_used_pct": 131.1,
+                "status": "breach",
+                "data_label": "synthetic",
+            }
+        ],
+        "loans": [
+            {
+                "facility": "Term loan (synthetic)",
+                "next_reset_date": "2027-03-01",
+                "annual_interest_change_eur": 16250.0,
+                "data_label": "synthetic",
+            }
+        ],
+        "cash": [
+            {"account": "Operating account (synthetic)", "real_eur_lost_per_year": 118400.0, "data_label": "synthetic"}
+        ],
+    },  # fmt: skip
 }
+
+FX = [
+    {"code": "CNY", "pnl_eur": -19663.59, "pnl_7d_eur": -4449.04, "limit_used_pct": 131.1, "status": "breach"},
+    {"code": "CHF", "pnl_eur": -4823.52, "pnl_7d_eur": -1065.35, "limit_used_pct": 80.4, "status": "alert"},
+    {"code": "USD", "pnl_eur": 16858.92, "pnl_7d_eur": 4272.89, "limit_used_pct": 0.0, "status": "ok"},
+]  # fmt: skip
+LOANS = [
+    {"facility": "Revolving credit facility (synthetic)", "next_reset_date": "2027-01-15",
+     "annual_interest_change_eur": 120.0},
+    {"facility": "Term loan (synthetic)", "next_reset_date": "2027-03-01", "annual_interest_change_eur": 16250.0},
+]  # fmt: skip
+CASH = [
+    {"balance_eur": 3200000.0, "real_eur_lost_per_year": 118400.0, "hicp_yoy_pct": 3.7, "hicp_month": "2026-11-01"},
+    {"balance_eur": 4000000.0, "real_eur_lost_per_year": 60000.0, "hicp_yoy_pct": 3.7, "hicp_month": "2026-11-01"},
+]  # fmt: skip
 
 
 # ------------------------------------------------------------------ formatting helpers
@@ -123,6 +163,47 @@ def test_dbt_test_count_from_manifest(tmp_path):
     assert bs.dbt_test_count(None) is None
 
 
+@pytest.mark.parametrize(
+    ("value", "signed", "expected"),
+    [
+        (19663.59, False, "€19,664"),
+        (-3321.23, True, f"{MINUS}€3,321"),
+        (2557.38, True, "+€2,557"),
+        (0.4, True, "€0"),
+        (12700000, False, "€12.7m"),
+        (None, False, "n/a"),
+    ],
+)
+def test_fmt_eur(value, signed, expected):
+    assert bs.fmt_eur(value, signed=signed) == expected
+
+
+def test_treasury_summary_totals_and_sentences():
+    s = bs.treasury_summary(FX, LOANS, CASH)
+    assert s["pnl_eur"] == pytest.approx(-7628.19)  # EUR amounts are summed across currencies
+    assert (s["breaches"], s["alerts"]) == (1, 1)
+    assert s["interest_change_eur"] == pytest.approx(16370.0)
+    assert s["cash_lost_eur"] == pytest.approx(178400.0)
+    labels = s["labels"]
+    assert labels["pnl"] == f"{MINUS}€7,628"
+    assert labels["pnl_context"] == f"{MINUS}€1,241 in the last 7 days"
+    assert labels["limits"] == "1 over · 1 close"
+    assert labels["limits_context"] == "CNY over (131 % of limit); CHF close (80 % of limit)"
+    assert labels["interest"] == "+€16,370 a year"
+    assert labels["interest_context"] == (
+        "If the 2 loans reset at today's rates. Next: Revolving credit facility on 15 Jan 2027"
+    )
+    assert labels["cash"] == "€178,400 a year"
+    assert labels["cash_context"] == "Lost to inflation (3.7 % in Nov 2026) on €7.2m of cash"
+
+
+def test_treasury_summary_without_breaches_or_data():
+    ok = [dict(FX[2])]
+    assert bs.treasury_summary(ok, [], [])["labels"]["limits_context"] == "All currencies within their loss limits"
+    empty = bs.treasury_summary([], [], [])
+    assert empty["pnl_eur"] is None and empty["labels"]["interest"] == "n/a" and empty["labels"]["cash"] == "n/a"
+
+
 # ------------------------------------------------------------------ data contract
 
 
@@ -141,6 +222,11 @@ def test_spec_example_satisfies_the_contract():
         (lambda d: d["health"][0].update(status="green"), "status"),
         (lambda d: d["inflation"].update(hicp=[]), "inflation.hicp"),
         (lambda d: d.update(decisions=d["decisions"] * 9), "more than 8"),
+        (lambda d: d.pop("treasury"), "treasury"),
+        (lambda d: d["treasury"].update(data_label="real"), "treasury.data_label"),
+        (lambda d: d["treasury"]["fx"][0].update(data_label="real"), "treasury.fx[0]"),
+        (lambda d: d["treasury"]["loans"][0].pop("facility"), "treasury.loans[0]"),
+        (lambda d: d["treasury"]["fx"][0].update(status="red"), "ok, alert or breach"),
     ],
 )
 def test_contract_violations_are_reported(mutate, message):

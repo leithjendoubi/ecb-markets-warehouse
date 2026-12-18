@@ -1,0 +1,462 @@
+version: 2
+
+# Treasury risk monitor (Q5-Q8). Company positions are SYNTHETIC (Acme Trading GmbH, ADR 0010); market data is
+# the real ECB data from the facts. Every row carries data_label = 'synthetic'.
+
+models:
+  - name: mart_fx_exposure
+    description: >
+      FX exposure of open invoices (Q5, Q6). Grain: invoice. SYNTHETIC company data (seeds open_invoices,
+      fx_limits) valued with ECB reference rates: EUR value at the invoice-date rate vs the newest rate, P&L in
+      EUR since invoicing and over the last 7 days, and the currency's limit breach flag (ADR 0011).
+    data_tests:
+      - expression_is_true:
+          arguments:
+            expression: "pnl_eur = eur_now - eur_then"
+      - expression_is_true:
+          arguments:
+            expression: "pnl_7d_eur = eur_now - eur_7d"
+      - expression_is_true:
+          arguments:
+            expression: "rate_date_then <= rate_date_7d and rate_date_7d <= rate_date_now"
+      - expression_is_true:
+          arguments:
+            expression: "sign(eur_now) = sign(signed_amount_fcy)"
+    columns:
+      - name: invoice_id
+        description: Invoice number (synthetic).
+        data_tests: [unique, not_null]
+      - name: counterparty
+        description: Customer or supplier (synthetic).
+        data_tests: [not_null]
+      - name: currency_code
+        description: Invoice currency, ISO 4217.
+        data_tests: [not_null]
+      - name: direction
+        description: receivable or payable.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [receivable, payable]
+      - name: amount_fcy
+        description: Open amount in the invoice currency (positive).
+        data_tests: [not_null]
+      - name: signed_amount_fcy
+        description: amount_fcy, positive for receivables and negative for payables.
+        data_tests: [not_null]
+      - name: invoice_date
+        description: Invoice date.
+        data_tests: [not_null]
+      - name: due_date
+        description: Due date.
+        data_tests: [not_null]
+      - name: days_to_due
+        description: Days from as_of_date to due_date (negative = overdue).
+        data_tests: [not_null]
+      - name: as_of_date
+        description: Newest ECB reference rate date in the warehouse ("now").
+        data_tests: [not_null]
+      - name: rate_date_then
+        description: ECB rate date used for the booked value (invoice date, or the working day before it).
+        data_tests: [not_null]
+      - name: rate_then
+        description: Foreign currency per 1 EUR on rate_date_then.
+        data_tests: [not_null]
+      - name: rate_date_7d
+        description: Start of the 7-day window (rate on or before as_of_date - 7, or the invoice date if newer).
+        data_tests: [not_null]
+      - name: rate_7d
+        description: Foreign currency per 1 EUR on rate_date_7d.
+        data_tests: [not_null]
+      - name: rate_date_now
+        description: ECB rate date used for today's value.
+        data_tests: [not_null]
+      - name: rate_now
+        description: Foreign currency per 1 EUR on rate_date_now.
+        data_tests: [not_null]
+      - name: eur_then
+        description: Signed EUR value at the booked rate (signed_amount_fcy / rate_then), cents.
+        data_tests: [not_null]
+      - name: eur_7d
+        description: Signed EUR value at the start of the 7-day window, cents.
+        data_tests: [not_null]
+      - name: eur_now
+        description: Signed EUR value at the newest rate, cents.
+        data_tests: [not_null]
+      - name: pnl_eur
+        description: FX gain (+) or loss (-) in EUR since invoicing = eur_now - eur_then.
+        data_tests: [not_null]
+      - name: pnl_7d_eur
+        description: FX gain (+) or loss (-) in EUR over the last 7 days = eur_now - eur_7d.
+        data_tests: [not_null]
+      - name: currency_pnl_eur
+        description: Sum of pnl_eur over all open invoices in the same currency (the amount the limit applies to).
+        data_tests: [not_null]
+      - name: max_loss_eur
+        description: Loss limit for the currency (synthetic seed fx_limits).
+        data_tests: [not_null]
+      - name: alert_pct
+        description: Early-warning level as a percent of max_loss_eur.
+        data_tests: [not_null]
+      - name: is_limit_breached
+        description: True when the currency's net loss (-currency_pnl_eur) is above max_loss_eur.
+        data_tests: [not_null]
+      - name: data_label
+        description: Always 'synthetic', so the label travels with every row (ADR 0010).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [synthetic]
+
+  - name: mart_fx_exposure_by_currency
+    description: >
+      FX exposure per currency (Q6). Grain: currency with open invoices. Net open position, P&L since invoicing
+      and over the last 7 days, limit use and status (ok / alert / breach) against the SYNTHETIC seed fx_limits.
+      The daily DAG logs a warning for every row with status breach.
+    data_tests:
+      - expression_is_true:
+          arguments:
+            expression: "pnl_eur = eur_now - eur_then"
+      - expression_is_true:
+          arguments:
+            expression: "is_limit_breached = (limit_status = 'breach')"
+    columns:
+      - name: currency_code
+        description: ISO 4217 code.
+        data_tests: [unique, not_null]
+      - name: as_of_date
+        description: Newest ECB reference rate date.
+        data_tests: [not_null]
+      - name: rate_now
+        description: Foreign currency per 1 EUR on as_of_date.
+        data_tests: [not_null]
+      - name: open_invoices
+        description: Number of open invoices in the currency.
+        data_tests: [not_null]
+      - name: net_amount_fcy
+        description: Net open position in the currency (receivables minus payables).
+        data_tests: [not_null]
+      - name: eur_then
+        description: Net EUR value at the booked rates.
+        data_tests: [not_null]
+      - name: eur_now
+        description: Net EUR value at the newest rate.
+        data_tests: [not_null]
+      - name: pnl_eur
+        description: Net FX gain (+) or loss (-) in EUR since invoicing.
+        data_tests: [not_null]
+      - name: pnl_7d_eur
+        description: Net FX gain (+) or loss (-) in EUR over the last 7 days.
+        data_tests: [not_null]
+      - name: loss_eur
+        description: Loss in EUR (positive), 0 when the position is in profit.
+        data_tests:
+          - not_null
+          - expression_is_true:
+              arguments:
+                expression: "loss_eur >= 0"
+      - name: max_loss_eur
+        description: Loss limit (synthetic).
+        data_tests: [not_null]
+      - name: alert_pct
+        description: Early-warning level as a percent of max_loss_eur.
+        data_tests: [not_null]
+      - name: limit_used_pct
+        description: loss_eur as a percent of max_loss_eur.
+        data_tests: [not_null]
+      - name: is_limit_breached
+        description: True when loss_eur is above max_loss_eur.
+        data_tests: [not_null]
+      - name: limit_status
+        description: breach (loss above the limit), alert (at or above alert_pct of it) or ok.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [ok, alert, breach]
+      - name: data_label
+        description: Always 'synthetic' (ADR 0010).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [synthetic]
+
+  - name: mart_loan_repricing
+    description: >
+      Loan repricing (Q7). Grain: loan. SYNTHETIC loans (seed loans) priced off ECB rates: the all-in rate
+      fixed at the last reset, the all-in rate if the loan reset at today's benchmark, and the change in annual
+      interest cost in EUR at the next reset (ADR 0012).
+    data_tests:
+      - expression_is_true:
+          arguments:
+            expression: "annual_interest_change_eur = annual_interest_now_eur - annual_interest_at_reset_eur"
+      - expression_is_true:
+          arguments:
+            expression: "all_in_now_pct = benchmark_now_pct + spread_bps / 100.0"
+      - expression_is_true:
+          arguments:
+            expression: "benchmark_date_at_reset <= last_reset_date"
+    columns:
+      - name: loan_id
+        description: Loan identifier (synthetic).
+        data_tests: [unique, not_null]
+      - name: facility
+        description: Kind of loan (synthetic).
+        data_tests: [not_null]
+      - name: principal_eur
+        description: Outstanding principal in EUR.
+        data_tests: [not_null]
+      - name: benchmark
+        description: ESTR, DFR or MRO.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [ESTR, DFR, MRO]
+      - name: spread_bps
+        description: Margin over the benchmark, basis points.
+        data_tests: [not_null]
+      - name: reset_frequency_months
+        description: Months between resets.
+        data_tests: [not_null]
+      - name: last_reset_date
+        description: next_reset_date minus reset_frequency_months (the date the current rate was fixed).
+        data_tests: [not_null]
+      - name: next_reset_date
+        description: Date of the next rate reset.
+        data_tests: [not_null]
+      - name: days_to_next_reset
+        description: Days from benchmark_date_now to next_reset_date (negative = the seed's reset date has passed).
+        data_tests: [not_null]
+      - name: benchmark_date_at_reset
+        description: Date of the benchmark value used at the last reset (on or before last_reset_date).
+        data_tests: [not_null]
+      - name: benchmark_at_reset_pct
+        description: Benchmark rate at the last reset, percent.
+        data_tests: [not_null]
+      - name: all_in_at_reset_pct
+        description: Benchmark at the last reset plus the spread, percent (the rate the loan pays now).
+        data_tests: [not_null]
+      - name: benchmark_date_now
+        description: Date of the newest benchmark value.
+        data_tests: [not_null]
+      - name: benchmark_now_pct
+        description: Newest benchmark rate, percent.
+        data_tests: [not_null]
+      - name: all_in_now_pct
+        description: Newest benchmark plus the spread, percent (the rate the next reset would fix today).
+        data_tests: [not_null]
+      - name: rate_change_pp
+        description: all_in_now_pct minus all_in_at_reset_pct, percentage points.
+        data_tests: [not_null]
+      - name: annual_interest_at_reset_eur
+        description: Annual interest at the current (last reset) rate, EUR.
+        data_tests: [not_null]
+      - name: annual_interest_now_eur
+        description: Annual interest if the loan reset at today's benchmark, EUR.
+        data_tests: [not_null]
+      - name: annual_interest_change_eur
+        description: Change in annual interest cost at the next reset, EUR (+ = more expensive).
+        data_tests: [not_null]
+      - name: data_label
+        description: Always 'synthetic' (ADR 0010).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [synthetic]
+
+  - name: mart_cash_real_return
+    description: >
+      Real return on idle cash (Q8). Grain: cash account. SYNTHETIC balances (seed cash_balances) against the
+      newest euro-area HICP annual rate: deposit rate minus inflation, and the EUR of purchasing power lost per
+      year. Also shows the extra interest the balance would earn at the newest EUR STR (ADR 0012).
+    data_tests:
+      - expression_is_true:
+          arguments:
+            expression: "real_return_eur_per_year = interest_eur_per_year - inflation_cost_eur_per_year"
+      - expression_is_true:
+          arguments:
+            expression: "real_eur_lost_per_year = greatest(-real_return_eur_per_year, 0)"
+      - expression_is_true:
+          arguments:
+            expression: "real_rate_pct = deposit_rate_pct - hicp_yoy_pct"
+    columns:
+      - name: account
+        description: Account name (synthetic).
+        data_tests: [unique, not_null]
+      - name: balance_eur
+        description: Balance in EUR.
+        data_tests: [not_null]
+      - name: deposit_rate_pct
+        description: Rate the bank pays, percent per year.
+        data_tests: [not_null]
+      - name: hicp_month
+        description: Month of the newest HICP observation.
+        data_tests: [not_null]
+      - name: hicp_yoy_pct
+        description: Euro-area HICP annual rate of change in hicp_month, percent.
+        data_tests: [not_null]
+      - name: real_rate_pct
+        description: deposit_rate_pct minus hicp_yoy_pct (negative = losing purchasing power).
+        data_tests: [not_null]
+      - name: interest_eur_per_year
+        description: balance x deposit rate, EUR per year.
+        data_tests: [not_null]
+      - name: inflation_cost_eur_per_year
+        description: balance x HICP YoY, the purchasing power inflation takes per year, EUR.
+        data_tests: [not_null]
+      - name: real_return_eur_per_year
+        description: interest_eur_per_year minus inflation_cost_eur_per_year (negative = real loss).
+        data_tests: [not_null]
+      - name: real_eur_lost_per_year
+        description: Real EUR lost per year (positive), 0 when the deposit rate beats inflation.
+        data_tests: [not_null]
+      - name: estr_date
+        description: Date of the newest EUR STR.
+        data_tests: [not_null]
+      - name: estr_pct
+        description: Newest EUR STR, percent.
+        data_tests: [not_null]
+      - name: extra_interest_at_estr_eur_per_year
+        description: Extra interest per year if the balance earned EUR STR instead of deposit_rate_pct, EUR.
+        data_tests: [not_null]
+      - name: data_label
+        description: Always 'synthetic' (ADR 0010).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [synthetic]
+
+unit_tests:
+  # Hand-checked figures. USD receivable of 110,000 booked at 1.10 (EUR 100,000.00); the euro strengthens to
+  # 1.20 (EUR 91,666.67), so the receivable lost EUR 8,333.33. The 7-day window starts at 1.15 (EUR 95,652.17).
+  - name: fx_exposure_values_receivable_and_flags_breach
+    model: mart_fx_exposure
+    given:
+      - input: ref('open_invoices')
+        rows:
+          - {invoice_id: AR-1, counterparty: Test, currency: USD, amount_fcy: 110000, invoice_date: "2026-11-02", due_date: "2027-01-31", direction: receivable}
+      - input: ref('fx_limits')
+        rows:
+          - {currency: USD, max_loss_eur: 8000, alert_pct: 75}
+      - input: ref('fct_fx_rate_daily')
+        rows:
+          - {currency_code: USD, full_date: "2026-11-02", rate_per_eur: 1.10}
+          - {currency_code: USD, full_date: "2026-12-03", rate_per_eur: 1.15}
+          - {currency_code: USD, full_date: "2026-12-10", rate_per_eur: 1.20}
+    expect:
+      rows:
+        - {invoice_id: AR-1, as_of_date: "2026-12-10", rate_date_7d: "2026-12-03", eur_then: 100000.00, eur_7d: 95652.17, eur_now: 91666.67, pnl_eur: -8333.33, pnl_7d_eur: -3985.50, days_to_due: 52, is_limit_breached: true}
+
+  # Same position, higher limit (the seed edit from spec M9): the breach flag flips to false.
+  - name: fx_exposure_raised_limit_clears_breach
+    model: mart_fx_exposure
+    given:
+      - input: ref('open_invoices')
+        rows:
+          - {invoice_id: AR-1, counterparty: Test, currency: USD, amount_fcy: 110000, invoice_date: "2026-11-02", due_date: "2027-01-31", direction: receivable}
+      - input: ref('fx_limits')
+        rows:
+          - {currency: USD, max_loss_eur: 9000, alert_pct: 75}
+      - input: ref('fct_fx_rate_daily')
+        rows:
+          - {currency_code: USD, full_date: "2026-11-02", rate_per_eur: 1.10}
+          - {currency_code: USD, full_date: "2026-12-10", rate_per_eur: 1.20}
+    expect:
+      rows:
+        - {invoice_id: AR-1, pnl_eur: -8333.33, is_limit_breached: false}
+
+  # A payable is short the currency: the same euro rise is a gain. Weekend invoice date uses Friday's rate;
+  # an invoice newer than 7 days starts its 7-day window on its own date. Netting: the GBP position is
+  # receivable 100,000 + payable 100,000 = flat, so currency_pnl_eur is 0 and nothing is breached.
+  - name: fx_exposure_payable_weekend_and_netting
+    model: mart_fx_exposure
+    given:
+      - input: ref('open_invoices')
+        rows:
+          - {invoice_id: AP-1, counterparty: Test, currency: GBP, amount_fcy: 100000, invoice_date: "2026-12-06", due_date: "2027-01-31", direction: payable}
+          - {invoice_id: AR-2, counterparty: Test, currency: GBP, amount_fcy: 100000, invoice_date: "2026-12-06", due_date: "2027-01-31", direction: receivable}
+      - input: ref('fx_limits')
+        rows:
+          - {currency: GBP, max_loss_eur: 1, alert_pct: 75}
+      - input: ref('fct_fx_rate_daily')
+        rows:
+          - {currency_code: GBP, full_date: "2026-12-04", rate_per_eur: 0.80}
+          - {currency_code: GBP, full_date: "2026-12-10", rate_per_eur: 0.85}
+    expect:
+      rows:
+        - {invoice_id: AP-1, rate_date_then: "2026-12-04", rate_date_7d: "2026-12-04", eur_then: -125000.00, eur_now: -117647.06, pnl_eur: 7352.94, currency_pnl_eur: 0.00, is_limit_breached: false}
+        - {invoice_id: AR-2, rate_date_then: "2026-12-04", rate_date_7d: "2026-12-04", eur_then: 125000.00, eur_now: 117647.06, pnl_eur: -7352.94, currency_pnl_eur: 0.00, is_limit_breached: false}
+
+  - name: fx_exposure_by_currency_status
+    model: mart_fx_exposure_by_currency
+    given:
+      - input: ref('mart_fx_exposure')
+        rows:
+          - {currency_code: USD, as_of_date: "2026-12-10", rate_now: 1.2, signed_amount_fcy: 1, eur_then: 100, eur_now: 80, pnl_eur: -20, pnl_7d_eur: -5}
+          - {currency_code: GBP, as_of_date: "2026-12-10", rate_now: 0.85, signed_amount_fcy: 1, eur_then: 100, eur_now: 92, pnl_eur: -8, pnl_7d_eur: -1}
+          - {currency_code: CHF, as_of_date: "2026-12-10", rate_now: 0.93, signed_amount_fcy: 1, eur_then: 100, eur_now: 103, pnl_eur: 3, pnl_7d_eur: 1}
+      - input: ref('fx_limits')
+        rows:
+          - {currency: USD, max_loss_eur: 10, alert_pct: 75}
+          - {currency: GBP, max_loss_eur: 10, alert_pct: 75}
+          - {currency: CHF, max_loss_eur: 10, alert_pct: 75}
+    expect:
+      rows:
+        - {currency_code: USD, loss_eur: 20, limit_used_pct: 200.0, limit_status: breach, is_limit_breached: true}
+        - {currency_code: GBP, loss_eur: 8, limit_used_pct: 80.0, limit_status: alert, is_limit_breached: false}
+        - {currency_code: CHF, loss_eur: 0, limit_used_pct: 0.0, limit_status: ok, is_limit_breached: false}
+
+  # Hand-checked: DFR loan, EUR 1,000,000 + 200 bps, 6-monthly, next reset 2027-03-01 -> last reset 2026-09-01.
+  # DFR on 2026-08-31 = 2.25 -> 4.25 % = EUR 42,500/yr; DFR now 2.50 -> 4.50 % = EUR 45,000/yr; change +2,500.
+  # ESTR loan: EUR 2,000,000 + 150 bps, 3-monthly, next reset 2027-01-15 -> last 2026-10-15 (ESTR 1.930,
+  # 3.43 % = 68,600); ESTR now 2.443 -> 3.943 % = 78,860; change +10,260.
+  - name: loan_repricing_dfr_and_estr
+    model: mart_loan_repricing
+    given:
+      - input: ref('loans')
+        rows:
+          - {loan_id: L-DFR, facility: Test, principal_eur: 1000000, benchmark: DFR, spread_bps: 200, reset_frequency_months: 6, next_reset_date: "2027-03-01"}
+          - {loan_id: L-ESTR, facility: Test, principal_eur: 2000000, benchmark: ESTR, spread_bps: 150, reset_frequency_months: 3, next_reset_date: "2027-01-15"}
+      - input: ref('fct_policy_rate_daily')
+        rows:
+          - {full_date: "2026-08-31", dfr_pct: 2.25, mro_pct: 2.40}
+          - {full_date: "2026-09-17", dfr_pct: 2.50, mro_pct: 2.65}
+          - {full_date: "2026-12-17", dfr_pct: 2.50, mro_pct: 2.65}
+      - input: ref('fct_estr_daily')
+        rows:
+          - {full_date: "2026-10-15", estr_pct: 1.930}
+          - {full_date: "2026-10-16", estr_pct: 1.935}
+          - {full_date: "2026-12-17", estr_pct: 2.443}
+    expect:
+      rows:
+        - {loan_id: L-DFR, last_reset_date: "2026-09-01", benchmark_date_at_reset: "2026-08-31", all_in_at_reset_pct: 4.25, all_in_now_pct: 4.50, rate_change_pp: 0.25, annual_interest_at_reset_eur: 42500, annual_interest_now_eur: 45000, annual_interest_change_eur: 2500, days_to_next_reset: 74}
+        - {loan_id: L-ESTR, last_reset_date: "2026-10-15", benchmark_date_at_reset: "2026-10-15", all_in_at_reset_pct: 3.43, all_in_now_pct: 3.943, rate_change_pp: 0.513, annual_interest_at_reset_eur: 68600, annual_interest_now_eur: 78860, annual_interest_change_eur: 10260, days_to_next_reset: 29}
+
+  # Hand-checked: EUR 1,000,000 at 1.25 % with HICP 3.7 % (the newest month, not 4.0 %): interest 12,500,
+  # inflation takes 37,000, real return -24,500 (lost 24,500), real rate -2.45 pp. At EUR STR 2.443 % the
+  # balance would earn 24,430, i.e. 11,930 more. A 5 % account beats inflation: nothing lost.
+  - name: cash_real_return_uses_newest_hicp
+    model: mart_cash_real_return
+    given:
+      - input: ref('cash_balances')
+        rows:
+          - {account: Deposit, balance_eur: 1000000, deposit_rate_pct: 1.25}
+          - {account: High yield, balance_eur: 1000000, deposit_rate_pct: 5.00}
+      - input: ref('fct_inflation_monthly')
+        rows:
+          - {month_start: "2026-10-01", hicp_yoy_pct: 4.0}
+          - {month_start: "2026-11-01", hicp_yoy_pct: 3.7}
+      - input: ref('fct_estr_daily')
+        rows:
+          - {full_date: "2026-12-16", estr_pct: 2.440}
+          - {full_date: "2026-12-17", estr_pct: 2.443}
+    expect:
+      rows:
+        - {account: Deposit, hicp_month: "2026-11-01", real_rate_pct: -2.45, interest_eur_per_year: 12500, inflation_cost_eur_per_year: 37000, real_return_eur_per_year: -24500, real_eur_lost_per_year: 24500, extra_interest_at_estr_eur_per_year: 11930}
+        - {account: High yield, hicp_month: "2026-11-01", real_rate_pct: 1.30, interest_eur_per_year: 50000, inflation_cost_eur_per_year: 37000, real_return_eur_per_year: 13000, real_eur_lost_per_year: 0, extra_interest_at_estr_eur_per_year: -25570}

@@ -1,4 +1,4 @@
-"""ecb_daily: ECB Data Portal -> S3 raw -> Postgres raw.* -> dbt build -> source freshness.
+"""ecb_daily: ECB Data Portal -> S3 raw -> Postgres raw.* -> dbt build -> source freshness + FX limit check.
 
 Schedule: Mon-Fri 18:00 Europe/Berlin (ECB reference rates are published around 16:00 CET).
 Normal run:  incremental per dataset (updatedAfter = watermark; first run = full history).
@@ -6,6 +6,8 @@ Backfill:    trigger with params {"start": "YYYY-MM-DD", "end": "YYYY-MM-DD"} (m
              re-extracts that observation range for every dataset and leaves the watermarks untouched.
 
 Every task shells out to the pipeline venv (docs/decisions/0001-pipeline-venv-in-airflow-image.md).
+check_fx_limits logs a WARNING per breached FX loss limit (treasury monitor, synthetic company data, ADR 0011);
+a breach does not fail the run.
 The load task is serialised (one at a time) because loads share the watermark document (ADR 0002).
 """
 
@@ -79,12 +81,17 @@ def ecb_daily():
         return f"cd {DBT_DIR} && {DBT} source freshness"
 
     @task.bash
+    def check_fx_limits() -> str:
+        return f"{PY} check-fx-limits"
+
+    @task.bash
     def record_run(run_id: str | None = None, dag_run=None) -> str:
         started_at = dag_run.start_date.isoformat()
         return f"{PY} record-run --run-id {_q(run_id)} --started-at {_q(started_at)}"
 
     loaded = load.expand(extract_result=extract.expand(dataset=DATASETS))
-    loaded >> dbt_build() >> dbt_source_freshness() >> record_run()
+    built = loaded >> dbt_build()
+    built >> [dbt_source_freshness(), check_fx_limits()] >> record_run()
 
 
 ecb_daily()

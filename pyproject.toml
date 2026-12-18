@@ -42,6 +42,7 @@ markers = [
     "integration: needs PostgreSQL (make up, or CI: scripts/ci/start_postgres.sh)",
     "stack: needs the full docker compose stack (SeaweedFS S3); not run in CI",
     "site: needs built marts (runs in CI after dbt build)",
+    "marts: needs built marts, checks treasury marts and the FX limit check (runs in CI after dbt build)",
 ]
 addopts = "-m 'not integration'"
 

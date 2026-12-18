@@ -1,0 +1,4 @@
+loan_id,facility,principal_eur,benchmark,spread_bps,reset_frequency_months,next_reset_date
+LN-2024-01,Revolving credit facility (synthetic),4000000.00,ESTR,175,3,2027-01-15
+LN-2025-02,Term loan (synthetic),6500000.00,DFR,210,6,2027-03-01
+LN-2023-03,Warehouse financing (synthetic),2500000.00,MRO,150,12,2027-06-30
