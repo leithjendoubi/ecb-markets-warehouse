@@ -1,0 +1,4 @@
+account,balance_eur,deposit_rate_pct
+Operating account (synthetic),3200000.00,0.00
+Overnight deposit (synthetic),5500000.00,1.25
+3-month term deposit (synthetic),4000000.00,2.20

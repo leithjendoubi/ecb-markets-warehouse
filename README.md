@@ -43,8 +43,8 @@ warehouse. It then answers two questions a CFO asks every week, for a fictional 
 | **Q4** | Is today's data complete and fresh? | `mart_pipeline_health` |
 | **Q5** | How much EUR margin have currency moves cost on open invoices? | `mart_fx_exposure` |
 | **Q6** | Which currency exposures have crossed their loss limit today? | `mart_fx_exposure_by_currency`, daily DAG warning (planned) |
-| **Q7** | What will the next loan interest reset cost per year? | `mart_loan_repricing` (planned) |
-| **Q8** | How much does idle cash lose per year after inflation? | `mart_cash_real_return` (planned) |
+| **Q7** | What will the next loan interest reset cost per year? | `mart_loan_repricing` |
+| **Q8** | How much does idle cash lose per year after inflation? | `mart_cash_real_return` |
 
 Q1 to Q4 use only ECB data. Q5 to Q8 combine ECB data with **synthetic** company data for Acme Trading GmbH
 (invoices, FX limits, loans, cash balances), kept in dbt seed files.
@@ -171,6 +171,8 @@ erDiagram
 | `mart_pipeline_run_stats` | one row | run time of the five most recent incremental DAG runs |
 | `mart_fx_exposure` | open invoice (synthetic) | EUR value at the invoice-date rate vs the newest rate, P&L since invoicing and over 7 days |
 | `mart_fx_exposure_by_currency` | currency (synthetic) | net position, P&L, limit use, status ok / alert / breach |
+| `mart_loan_repricing` | loan (synthetic) | rate fixed at the last reset vs today's benchmark + spread, change in annual interest |
+| `mart_cash_real_return` | cash account (synthetic) | deposit rate − HICP, real EUR lost per year, extra interest at €STR |
 
 </details>
 
@@ -191,6 +193,7 @@ erDiagram
 | [0009](docs/decisions/0009-public-static-dashboard.md) | Public dashboard as a static page on GitHub Pages, built from the marts |
 | [0010](docs/decisions/0010-synthetic-business-data.md) | Company data for the treasury questions is synthetic, kept in seeds and labelled everywhere |
 | [0011](docs/decisions/0011-fx-exposure-valuation.md) | FX exposure valued at ECB reference rates; loss limits apply to the net position per currency |
+| [0012](docs/decisions/0012-loan-repricing-and-cash-real-return.md) | Loan repricing and cash real return use simple, hand-checkable conventions |
 
 </details>
 
