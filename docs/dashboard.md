@@ -1,7 +1,8 @@
-# Metabase dashboard: "ECB Markets Monitor"
+# Metabase dashboards: "ECB Markets Monitor" and "Treasury"
 
-One local Metabase dashboard answering the four business questions Q1-Q4, labelled to the same standard as
-the public page. Every card is a native SQL question on the `marts` schema, run by the read-only
+Two local Metabase dashboards. "ECB Markets Monitor" (this part) answers the market questions Q1-Q4, labelled to
+the same standard as the public page; "Treasury" (after the `dashboard:` marker further down) answers the
+treasury questions Q5-Q8 on synthetic company data. Every card is a native SQL question on the `marts` schema, run by the read-only
 user `WAREHOUSE_RO_USER` (it cannot read `raw`, `staging` or `ops`). The public static page
 (`docs/site/index.html`, `make site`) shows the same figures; its queries live in `scripts/build_site.py`.
 
