@@ -16,7 +16,10 @@ policy as (
         'fct_policy_rate_daily' as model_name,
         count(*) as n,
         md5(string_agg(
-            concat_ws('|', full_date, dfr_pct, mro_pct, mlf_pct, is_dfr_filled, is_change_day),
+            concat_ws(
+                '|', full_date, dfr_pct, mro_pct, mro_or_min_bid_pct, mro_rate_type, mlf_pct, is_dfr_filled,
+                is_change_day
+            ),
             ',' order by full_date
         )) as checksum
     from marts.fct_policy_rate_daily

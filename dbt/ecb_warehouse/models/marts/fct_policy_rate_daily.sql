@@ -9,7 +9,9 @@
 
 -- Grain: calendar day, from the first to the last FM observation. DFR / MRO / MLF forward-filled onto the
 -- date spine, but never across more than `max_ffill_days` days without an observation (ADR 0007): the MRO
--- fixed-rate series does not exist 2000-06-28..2008-10-14 and must stay NULL there.
+-- fixed-rate series does not exist 2000-06-28..2008-10-14 and must stay NULL there. mro_or_min_bid_pct fills
+-- that gap with the minimum bid rate of the variable-rate tenders, so the MRO headline rate is continuous;
+-- mro_rate_type says which of the two it is. Change days are found on that continuous series.
 with bounds as (
     select
         min(rate_date) as first_date,
@@ -39,6 +41,8 @@ observed as (
         s.full_date,
         p.dfr_pct,
         p.mro_pct,
+        p.mro_or_min_bid_pct,
+        p.mro_rate_type,
         p.mlf_pct
     from spine as s
     left join {{ ref('int_policy_rates_pivoted') }} as p on s.full_date = p.rate_date
@@ -50,9 +54,12 @@ grouped as (
         full_date,
         dfr_pct,
         mro_pct,
+        mro_or_min_bid_pct,
+        mro_rate_type,
         mlf_pct,
         count(dfr_pct) over (order by full_date) as dfr_grp,
         count(mro_pct) over (order by full_date) as mro_grp,
+        count(mro_or_min_bid_pct) over (order by full_date) as mrb_grp,
         count(mlf_pct) over (order by full_date) as mlf_grp
     from observed
 ),
@@ -66,6 +73,9 @@ filled as (
         min(full_date) over (partition by dfr_grp) as dfr_last_date,
         max(mro_pct) over (partition by mro_grp) as mro_last,
         min(full_date) over (partition by mro_grp) as mro_last_date,
+        max(mro_or_min_bid_pct) over (partition by mrb_grp) as mrb_last,
+        max(mro_rate_type) over (partition by mrb_grp) as mrb_type_last,
+        min(full_date) over (partition by mrb_grp) as mrb_last_date,
         max(mlf_pct) over (partition by mlf_grp) as mlf_last,
         min(full_date) over (partition by mlf_grp) as mlf_last_date
     from grouped
@@ -78,6 +88,8 @@ limited as (
         is_dfr_filled,
         case when full_date - dfr_last_date <= {{ var('max_ffill_days') }} then dfr_last end as dfr_pct,
         case when full_date - mro_last_date <= {{ var('max_ffill_days') }} then mro_last end as mro_pct,
+        case when full_date - mrb_last_date <= {{ var('max_ffill_days') }} then mrb_last end as mro_or_min_bid_pct,
+        case when full_date - mrb_last_date <= {{ var('max_ffill_days') }} then mrb_type_last end as mro_rate_type,
         case when full_date - mlf_last_date <= {{ var('max_ffill_days') }} then mlf_last end as mlf_pct
     from filled
 ),
@@ -88,11 +100,13 @@ changes as (
         full_date,
         dfr_pct,
         mro_pct,
+        mro_or_min_bid_pct,
+        mro_rate_type,
         mlf_pct,
         is_dfr_filled,
         lag(full_date) over (order by full_date) as prev_date,
         lag(dfr_pct) over (order by full_date) as prev_dfr_pct,
-        lag(mro_pct) over (order by full_date) as prev_mro_pct,
+        lag(mro_or_min_bid_pct) over (order by full_date) as prev_mro_or_min_bid_pct,
         lag(mlf_pct) over (order by full_date) as prev_mlf_pct
     from limited
 )
@@ -102,13 +116,15 @@ select
     full_date,
     dfr_pct,
     mro_pct,
+    mro_or_min_bid_pct,
+    mro_rate_type,
     mlf_pct,
     is_dfr_filled,
     coalesce(
         prev_date is not null
         and (
             dfr_pct is distinct from prev_dfr_pct
-            or mro_pct is distinct from prev_mro_pct
+            or mro_or_min_bid_pct is distinct from prev_mro_or_min_bid_pct
             or mlf_pct is distinct from prev_mlf_pct
         ),
         false

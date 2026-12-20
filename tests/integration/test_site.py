@@ -90,6 +90,20 @@ def test_figures_match_the_marts(built):
     assert len(data["inflation"]["months"]) == months
 
 
+def test_fx_volatility_is_annualised_from_the_fact(built):
+    _, _, data, _ = built
+    with _ro_conn() as conn:
+        expected = dict(
+            conn.execute(
+                "select currency_code, round(vol_30d_pct * sqrt(cast(252 as numeric)), 2) "
+                "from marts.fct_fx_rate_daily where full_date = (select max(full_date) from marts.fct_fx_rate_daily)"
+            ).fetchall()
+        )
+    assert {r["code"]: r["vol_30d_annualised_pct"] for r in data["fx_latest"]} == {
+        k: (None if v is None else float(v)) for k, v in expected.items()
+    }
+
+
 def test_exposure_section_matches_the_treasury_marts_and_is_labelled_synthetic(built):
     _, page, data, _ = built
     tr = data["treasury"]

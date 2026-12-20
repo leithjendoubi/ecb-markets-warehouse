@@ -53,9 +53,11 @@ datasets:
       TITLE: title
 
   fm:
-    description: ECB key interest rates (DFR deposit facility, MRR_FR main refinancing fixed rate, MLFR marginal lending)
+    description: >-
+      ECB key interest rates (DFR deposit facility, MRR_FR main refinancing fixed rate, MRR_MBR main refinancing
+      minimum bid rate 2000-06-28..2008-10-14, MLFR marginal lending)
     flow: FM
-    key: D.U2.EUR.4F.KR.DFR+MRR_FR+MLFR.LEV
+    key: D.U2.EUR.4F.KR.DFR+MRR_FR+MRR_MBR+MLFR.LEV
     start_period: "1999-01-01"
     raw_table: raw.fm
     columns:

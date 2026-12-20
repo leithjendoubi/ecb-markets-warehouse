@@ -58,7 +58,7 @@ models:
     description: >
       ECB key interest rates on a calendar-day spine. Grain: calendar day. DFR, MRO (fixed rate) and MLF
       forward-filled over at most 7 days without an observation; MRO is NULL 2000-06-28..2008-10-14 when the
-      ECB ran variable-rate tenders (ADR 0007).
+      ECB ran variable-rate tenders, and mro_or_min_bid_pct carries the minimum bid rate there (ADR 0007).
     columns:
       - name: date_key
         description: FK to dim_date.
@@ -76,13 +76,26 @@ models:
         data_tests: [not_null]
       - name: mro_pct
         description: Main refinancing operations fixed rate, percent (NULL during variable-rate tenders).
+      - name: mro_or_min_bid_pct
+        description: >
+          MRO headline rate, percent - the fixed rate, or the minimum bid rate 2000-06-28..2008-10-14 when the
+          ECB ran variable-rate tenders. Continuous from 1999 (ADR 0007).
+        data_tests: [not_null]
+      - name: mro_rate_type
+        description: Which rate mro_or_min_bid_pct holds - fixed or minimum_bid.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [fixed, minimum_bid]
       - name: mlf_pct
         description: Marginal lending facility rate, percent.
         data_tests: [not_null]
       - name: is_dfr_filled
         description: True if the DFR value was carried forward (no observation that day).
       - name: is_change_day
-        description: True if any of the three rates differs from the previous day.
+        description: >
+          True if DFR, MLF or the MRO headline rate (mro_or_min_bid_pct) differs from the previous day.
         data_tests: [not_null]
 
   - name: fct_estr_daily
@@ -154,6 +167,8 @@ models:
         description: Deposit facility rate at month end, percent.
       - name: mro_month_end_pct
         description: MRO fixed rate at month end, percent (NULL during variable-rate tenders).
+      - name: mro_or_min_bid_month_end_pct
+        description: MRO headline rate at month end (fixed rate, or minimum bid rate 2000-2008), percent.
       - name: mlf_month_end_pct
         description: Marginal lending facility rate at month end, percent.
       - name: policy_change_days
@@ -269,6 +284,12 @@ models:
         description: Deposit facility rate, percent.
       - name: mro_pct
         description: MRO fixed rate, percent.
+      - name: mro_min_bid_pct
+        description: MRO minimum bid rate of the variable-rate tenders, percent (2000-06-28..2008-10-14 only).
+      - name: mro_or_min_bid_pct
+        description: MRO fixed rate where it exists, else the minimum bid rate, percent.
+      - name: mro_rate_type
+        description: fixed, minimum_bid, or NULL when neither MRO series has an observation that day.
       - name: mlf_pct
         description: Marginal lending facility rate, percent.
 
@@ -282,3 +303,52 @@ models:
         description: EUR STR, percent.
       - name: total_volume_eur_mn
         description: Total volume, EUR millions.
+
+unit_tests:
+  # ADR 0007, live values: the MRO fixed rate stops on 2000-06-27 (4.25%), the minimum bid rate runs
+  # 2000-06-28..2008-10-14 (4.25% at both ends), and the fixed rate returns on 2008-10-15 at 3.75%.
+  - name: policy_rates_mro_headline_uses_min_bid_in_gap
+    model: int_policy_rates_pivoted
+    given:
+      - input: ref('stg_ecb__fm')
+        rows:
+          - {rate_date: "2000-06-27", rate_code: MRR_FR, rate_pct: 4.25}
+          - {rate_date: "2000-06-28", rate_code: MRR_MBR, rate_pct: 4.25}
+          - {rate_date: "2000-06-28", rate_code: DFR, rate_pct: 3.25}
+          - {rate_date: "2008-10-15", rate_code: MRR_FR, rate_pct: 3.75}
+    expect:
+      rows:
+        - {rate_date: "2000-06-27", mro_pct: "4.2500", mro_min_bid_pct: null, mro_or_min_bid_pct: "4.2500", mro_rate_type: fixed, dfr_pct: null}
+        - {rate_date: "2000-06-28", mro_pct: null, mro_min_bid_pct: "4.2500", mro_or_min_bid_pct: "4.2500", mro_rate_type: minimum_bid, dfr_pct: "3.2500"}
+        - {rate_date: "2008-10-15", mro_pct: "3.7500", mro_min_bid_pct: null, mro_or_min_bid_pct: "3.7500", mro_rate_type: fixed, dfr_pct: null}
+
+  # The fixed rate is still capped at 7 days of forward fill, the headline rate is continuous, and the switch
+  # from fixed to minimum bid at the same level is not a change day (2000-07-10 used to be one, because
+  # mro_pct went from 4.25 to NULL). The October 2008 cut to 3.75% is.
+  - name: policy_fact_mro_headline_continuous_change_days
+    model: fct_policy_rate_daily
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('dim_date')
+        rows:
+          - {date_key: 20000627, full_date: "2000-06-27"}
+          - {date_key: 20000628, full_date: "2000-06-28"}
+          - {date_key: 20000710, full_date: "2000-07-10"}
+          - {date_key: 20081014, full_date: "2008-10-14"}
+          - {date_key: 20081015, full_date: "2008-10-15"}
+      - input: ref('int_policy_rates_pivoted')
+        rows:
+          - {rate_date: "2000-06-27", dfr_pct: 3.25, mro_pct: 4.25, mro_or_min_bid_pct: 4.25, mro_rate_type: fixed, mlf_pct: 5.25}
+          - {rate_date: "2000-06-28", dfr_pct: 3.25, mro_pct: null, mro_or_min_bid_pct: 4.25, mro_rate_type: minimum_bid, mlf_pct: 5.25}
+          - {rate_date: "2000-07-10", dfr_pct: 3.25, mro_pct: null, mro_or_min_bid_pct: 4.25, mro_rate_type: minimum_bid, mlf_pct: 5.25}
+          - {rate_date: "2008-10-14", dfr_pct: 3.25, mro_pct: null, mro_or_min_bid_pct: 4.25, mro_rate_type: minimum_bid, mlf_pct: 5.25}
+          - {rate_date: "2008-10-15", dfr_pct: 3.25, mro_pct: 3.75, mro_or_min_bid_pct: 3.75, mro_rate_type: fixed, mlf_pct: 5.25}
+    expect:
+      rows:
+        - {full_date: "2000-06-27", mro_pct: 4.25, mro_or_min_bid_pct: 4.25, mro_rate_type: fixed, is_change_day: false}
+        - {full_date: "2000-06-28", mro_pct: 4.25, mro_or_min_bid_pct: 4.25, mro_rate_type: minimum_bid, is_change_day: false}
+        - {full_date: "2000-07-10", mro_pct: null, mro_or_min_bid_pct: 4.25, mro_rate_type: minimum_bid, is_change_day: false}
+        - {full_date: "2008-10-14", mro_pct: null, mro_or_min_bid_pct: 4.25, mro_rate_type: minimum_bid, is_change_day: false}
+        - {full_date: "2008-10-15", mro_pct: 3.75, mro_or_min_bid_pct: 3.75, mro_rate_type: fixed, is_change_day: true}

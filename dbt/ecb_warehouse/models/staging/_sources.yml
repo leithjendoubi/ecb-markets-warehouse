@@ -96,7 +96,7 @@ sources:
           - name: s3_key
             description: "Key of the raw file in the S3 landing zone."
       - name: fm
-        description: ECB key interest rates (FM), DFR / MRR_FR / MLFR level in %, one row per calendar day.
+        description: ECB key interest rates (FM), DFR / MRR_FR / MRR_MBR / MLFR level in %, one row per calendar day.
         columns:
           - name: series_key
             description: "KEY: Full ECB series key incl. the flow, e.g. EXR.D.USD.EUR.SP00.A."
@@ -111,7 +111,7 @@ sources:
           - name: instrument_fm
             description: "INSTRUMENT_FM: Financial-market instrument (KR = key interest rate)."
           - name: provider_fm_id
-            description: "PROVIDER_FM_ID: Instrument identifier (DFR, MRR_FR, MLFR)."
+            description: "PROVIDER_FM_ID: Instrument identifier (DFR, MRR_FR, MRR_MBR, MLFR)."
           - name: data_type_fm
             description: "DATA_TYPE_FM: Financial-market data type (LEV = level)."
           - name: time_period

@@ -102,7 +102,8 @@ Backfills, checks and troubleshooting are in the [runbook](docs/runbook.md).
 - The key-rate series have a row for every calendar day, so rate decisions are found by comparing each day
   with the day before.
 - The MRO fixed rate does not exist from mid-2000 to late 2008, when the ECB ran variable-rate tenders.
-  The model leaves it empty instead of repeating 4.25% for eight years.
+  The model leaves it empty instead of repeating 4.25% for eight years, and fills a separate headline column
+  with the minimum bid rate the ECB published for those tenders, so the MRO series is continuous from 1999.
 - The one dbt warning is real: EUR/CHF fell 14.4% on 15 January 2015, the day the Swiss National Bank
   dropped its floor.
 
@@ -114,7 +115,7 @@ Source: [ECB Data Portal](https://data.ecb.europa.eu/), free and without an API 
 |---|---|---|---|
 | EXR | Daily reference rates for USD, GBP, CHF, JPY, CNY, SEK, NOK, PLN, CAD, AUD | 2015 | 30,450 |
 | EST | €STR rate and volume | 2019 | 3,662 |
-| FM | Deposit facility, main refinancing and marginal lending rates | 1999 | 27,539 |
+| FM | Deposit facility, main refinancing (fixed and minimum bid) and marginal lending rates | 1999 | 27,539 |
 | HICP | Euro-area inflation, annual rate | 2015 | 142 |
 
 Rows are from the first full load, as logged in `ops.pipeline_runs`.
@@ -157,6 +158,7 @@ erDiagram
         int date_key FK
         numeric dfr_pct
         numeric mro_pct
+        numeric mro_or_min_bid_pct
         numeric mlf_pct
         boolean is_change_day
     }
@@ -202,7 +204,7 @@ erDiagram
 | [0004](docs/decisions/0004-calendar-and-working-days.md) | TARGET calendar computed, ECB working days observed, and the two cross-checked |
 | [0005](docs/decisions/0005-freshness-anchor.md) | FX freshness measured from the 16:00 publication time |
 | [0006](docs/decisions/0006-scd2-currency-dimension.md) | SCD2 currency dimension from a seed snapshot, first version back-dated |
-| [0007](docs/decisions/0007-policy-rate-forward-fill.md) | Bounded forward fill: the 2000 to 2008 MRO gap stays empty |
+| [0007](docs/decisions/0007-policy-rate-forward-fill.md) | Bounded forward fill; the minimum bid rate covers the 2000 to 2008 MRO gap |
 | [0008](docs/decisions/0008-incremental-facts.md) | Incremental facts read extra history so they match a full refresh |
 | [0009](docs/decisions/0009-public-static-dashboard.md) | Public dashboard as a static page on GitHub Pages, built from the marts |
 | [0010](docs/decisions/0010-synthetic-business-data.md) | Company data for the treasury questions is synthetic, kept in seeds and labelled everywhere |
@@ -261,7 +263,7 @@ In production I would:
 - keep watermarks in a transactional store (or use S3 conditional writes) so loads can run in parallel;
 - send Airflow failures and freshness errors to Slack or PagerDuty, and log dbt test results to a table;
 - separate dev, CI and prod targets, run slim CI with `state:modified`, and swap marts blue/green;
-- add the ECB minimum bid rate to fill the 2000 to 2008 MRO gap, plus cross rates and more currencies.
+- add cross rates and more currencies.
 
 Known limitations:
 

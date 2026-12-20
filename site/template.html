@@ -613,14 +613,14 @@
     var t = el("table", { "class": "stack three" });
     t.appendChild(el("thead", {}, [el("tr", {}, [
       el("th", { scope: "col", text: "Currency" }), el("th", { scope: "col", "class": "num", text: "Rate per €" }),
-      el("th", { scope: "col", "class": "num", text: "1-day change" }), el("th", { scope: "col", "class": "num", text: "30-day volatility (daily, %)" })])]));
+      el("th", { scope: "col", "class": "num", text: "1-day change" }), el("th", { scope: "col", "class": "num", text: "30-day volatility (annualised)" })])]));
     var tb = el("tbody");
     rows.forEach(function (r) {
       tb.appendChild(el("tr", {}, [
         el("td", { "class": "lead", html: "" }, [r.name, el("span", { "class": "code", text: r.code })]),
         el("td", { "class": "num", "data-label": "Rate per €", text: fmtNum(r.rate, r.rate >= 100 ? 2 : 4) + " " + r.code }),
         el("td", { "class": "num " + dirClass(r.change_1d_pct), "data-label": "1-day change", text: fmtSigned(r.change_1d_pct, 2, "%") }),
-        el("td", { "class": "num", "data-label": "30-day vol. (daily)", text: isNum(r.vol_30d_pct) ? fmtNum(r.vol_30d_pct, 2) + " %" : "n/a" })
+        el("td", { "class": "num", "data-label": "30-day vol. (annualised)", text: isNum(r.vol_30d_annualised_pct) ? fmtNum(r.vol_30d_annualised_pct, 2) + " %" : "n/a" })
       ]));
     });
     t.appendChild(tb);

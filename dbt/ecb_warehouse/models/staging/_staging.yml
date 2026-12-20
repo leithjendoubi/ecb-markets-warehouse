@@ -88,7 +88,8 @@ models:
 
   - name: stg_ecb__fm
     description: >
-      ECB key interest rates (deposit facility DFR, main refinancing fixed rate MRR_FR, marginal lending MLFR)
+      ECB key interest rates (deposit facility DFR, main refinancing fixed rate MRR_FR, MRO minimum bid rate
+      MRR_MBR, marginal lending MLFR)
       in percent. The API delivers one row per calendar day, so change days are derived downstream.
     data_tests:
       - unique_combination:
@@ -101,12 +102,12 @@ models:
         description: Observation period as sent by the API.
         data_tests: [not_null]
       - name: rate_code
-        description: DFR, MRR_FR or MLFR.
+        description: DFR, MRR_FR, MRR_MBR or MLFR.
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: [DFR, MRR_FR, MLFR]
+                values: [DFR, MRR_FR, MRR_MBR, MLFR]
       - name: rate_date
         description: Calendar date.
         data_tests: [not_null]
