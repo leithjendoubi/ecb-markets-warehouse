@@ -271,7 +271,8 @@ def collect(conn, *, now: datetime, dbt_target: Path | None) -> dict[str, Any]:
         conn,
         """
         select f.currency_code as code, c.currency_name as name, f.rate_per_eur as rate,
-               f.daily_return_pct as change_1d_pct, f.vol_30d_pct
+               f.daily_return_pct as change_1d_pct,
+               round(f.vol_30d_pct * sqrt(cast(252 as numeric)), 2) as vol_30d_annualised_pct
         from marts.fct_fx_rate_daily as f
         inner join marts.dim_currency as c on f.currency_sk = c.currency_sk
         where f.full_date = (select max(m.full_date) from marts.fct_fx_rate_daily as m)
@@ -499,7 +500,7 @@ KPI_KEYS = {
 }
 ROW_KEYS = {
     "fx_ytd": {"code", "name", "ytd_pct", "mtd_pct"},
-    "fx_latest": {"code", "name", "rate", "change_1d_pct", "vol_30d_pct"},
+    "fx_latest": {"code", "name", "rate", "change_1d_pct", "vol_30d_annualised_pct"},
     "decisions": {"date", "deposit_before", "deposit_after", "estr_after_5d", "eurusd_change_5d_pct"},
     "health": {"dataset", "label", "status", "latest_observation", "last_load", "failed_7d"},
 }

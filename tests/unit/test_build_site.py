@@ -29,7 +29,9 @@ CONTRACT_EXAMPLE = {
         "hicp": {"value": 4.0, "month": "2026-10", "target": 2.0, "spark": []},
     },
     "fx_ytd": [{"code": "USD", "name": "US dollar", "ytd_pct": -6.8, "mtd_pct": -1.1}],
-    "fx_latest": [{"code": "USD", "name": "US dollar", "rate": 1.0915, "change_1d_pct": -0.21, "vol_30d_pct": 0.3}],
+    "fx_latest": [
+        {"code": "USD", "name": "US dollar", "rate": 1.0915, "change_1d_pct": -0.21, "vol_30d_annualised_pct": 4.76}
+    ],
     "fx_series": {"dates": ["2021-11-24"], "USD": [1.13], "GBP": [0.84], "CHF": [1.04], "JPY": [129.5]},
     "rates_series": {"dates": ["2019-10-04"], "deposit": [-0.5], "estr": [-0.548]},
     "decisions": [
@@ -265,3 +267,16 @@ def test_template_is_self_contained():
         assert needle not in html, needle
     for link in re.findall(r"<link[^>]*>", html):  # only inline data: links (the empty favicon) are allowed
         assert 'href="data:' in link, link
+
+
+def test_fx_table_shows_annualised_volatility_like_metabase():
+    """The page and the Metabase Q1 card quote the same number: 30-day volatility x sqrt(252)."""
+    assert "vol_30d_annualised_pct" in bs.ROW_KEYS["fx_latest"]
+    assert "vol_30d_pct" not in bs.ROW_KEYS["fx_latest"]
+    template = (ROOT / "site/template.html").read_text(encoding="utf-8")
+    assert "30-day volatility (annualised)" in template
+    assert "(daily" not in template
+    dashboard = (ROOT / "docs/dashboard.md").read_text(encoding="utf-8")
+    formula = "vol_30d_pct * sqrt(cast(252 as numeric)), 2) as vol_30d_annualised_pct"
+    assert formula in dashboard
+    assert formula in (ROOT / "scripts/build_site.py").read_text(encoding="utf-8")
