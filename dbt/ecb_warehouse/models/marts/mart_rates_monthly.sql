@@ -6,6 +6,7 @@ with policy_daily as (
         full_date,
         dfr_pct,
         mro_pct,
+        mro_or_min_bid_pct,
         mlf_pct,
         is_change_day
     from {{ ref('fct_policy_rate_daily') }}
@@ -41,6 +42,7 @@ policy_month_end as (
         full_date as policy_as_of_date,
         dfr_pct,
         mro_pct,
+        mro_or_min_bid_pct,
         mlf_pct
     from policy_daily
     order by month_start asc, full_date desc
@@ -62,6 +64,7 @@ select
     p.policy_as_of_date,
     p.dfr_pct as dfr_month_end_pct,
     p.mro_pct as mro_month_end_pct,
+    p.mro_or_min_bid_pct as mro_or_min_bid_month_end_pct,
     p.mlf_pct as mlf_month_end_pct,
     coalesce(c.policy_change_days, 0) as policy_change_days,
     i.hicp_yoy_pct,

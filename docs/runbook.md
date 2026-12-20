@@ -72,6 +72,13 @@ Extraction is incremental, so the history of a new currency only arrives with a 
 4. Rebuild the facts once with `dbt build --full-refresh` (command above): an incremental run only rewrites
    the last 7 days, so the older history of the new currency would never reach `fct_fx_rate_daily`.
 
+### After upgrading to the MRO minimum bid rate (one-off)
+The FM key now includes `MRR_MBR` (ADR 0007). Its observations stopped in 2008, so the incremental extract
+never fetches them on an existing stack:
+1. Remove the `fm` entry from `s3://$S3_BUCKET/_state/watermarks.json`, then `make trigger` (full FM load).
+2. Rebuild with `dbt build --full-refresh` (command above). `fct_policy_rate_daily` has new columns and
+   `on_schema_change='fail'`, so the incremental run stops until this full refresh has run.
+
 ### When a load fails
 `dbt build` only runs when all four loads succeeded. If a dataset still fails after its retries, the marts keep
 the previous run's state instead of mixing fresh and stale data, and the failed load is logged in
