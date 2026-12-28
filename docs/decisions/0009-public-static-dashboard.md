@@ -14,5 +14,5 @@ local, interactive tool and is relabelled to the same standard.
 - Reviewable and reproducible: the page is a build artefact of the warehouse; the numbers are traceable to
   marts queries, and an integration test builds it from the fixture-loaded database in CI.
 - Not live: the page shows a snapshot and states "Data as of …" prominently. Refreshing it is a manual
-  `make site` + commit (a scheduled rebuild could be added; publishing stays a deliberate step).
+  `make site` + commit, or the "Public page" workflow + commit (publishing stays a deliberate step).
 - Hand-written SVG charts are limited to four types with shared helpers to keep the code small.

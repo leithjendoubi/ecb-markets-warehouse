@@ -1,11 +1,12 @@
 # ECB Treasury Risk Monitor
 
 Euro exchange rates, ECB policy rates, €STR and euro-area inflation in one tested star schema,
-refreshed every working day from the European Central Bank's official API, and turned into a weekly
+loaded from the European Central Bank's official API, and turned into a weekly
 treasury risk view for a fictional company.
 
-**Live dashboard: [ECB Markets Monitor](https://leithjendoubi.github.io/ecb-markets-warehouse/site/)**, a
-public read-only page built from the warehouse marts (nothing to install).
+**Public dashboard: [ECB Markets Monitor](https://leithjendoubi.github.io/ecb-markets-warehouse/site/)**, a
+read-only snapshot built from the warehouse marts (nothing to install). The page states the date of its data;
+the warehouse itself is refreshed every working day on my laptop.
 
 [![CI](https://github.com/leithjendoubi/ecb-markets-warehouse/actions/workflows/ci.yml/badge.svg)](https://github.com/leithjendoubi/ecb-markets-warehouse/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-003399?logo=python&logoColor=white)
@@ -17,7 +18,7 @@ public read-only page built from the warehouse marts (nothing to install).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/pipeline-dark.svg">
-  <img alt="Pipeline: ECB Data Portal, raw landing in S3, PostgreSQL, dbt star schema, Metabase. Airflow runs it every working day at 18:00 Berlin time." src="docs/img/pipeline-light.svg" width="100%">
+  <img alt="Pipeline: ECB Data Portal, raw landing in SeaweedFS (S3-compatible storage), PostgreSQL, dbt star schema, Metabase. Airflow runs it every working day at 18:00 Berlin time." src="docs/img/pipeline-light.svg" width="100%">
 </picture>
 
 ## Business problem
@@ -56,8 +57,8 @@ currencies over or close to their loss limit, what the next loan resets cost, an
 inflation. That company data is **synthetic** and the page says so; the rates are real ECB data.
 
 The **public page** is one self-contained HTML file (inline CSS, JS, SVG charts and data; no CDN, no chart
-library) built by `make site` from the `marts` schema with the read-only user and served by GitHub Pages from
-`docs/site/` ([ADR 0009](docs/decisions/0009-public-static-dashboard.md)). Mobile view:
+library) built from the `marts` schema with the read-only user, by `make site` or by the "Public page" workflow, and
+served by GitHub Pages from `docs/site/` ([ADR 0009](docs/decisions/0009-public-static-dashboard.md)). Mobile view:
 [docs/img/site-mobile.png](docs/img/site-mobile.png).
 
 <img alt="Metabase dashboard ECB Markets Monitor: headline figures (EUR/USD, ECB deposit rate, €STR, inflation), how the euro moved this year, the euro against major currencies and the latest rates" src="docs/img/dashboard-overview.png" width="100%">
@@ -87,10 +88,10 @@ Backfills, checks and troubleshooting are in the [runbook](docs/runbook.md).
 - **Incremental.** Each run asks the API only for observations changed since the last successful load.
 - **Idempotent.** Raw rows are replaced by `load_id` inside one transaction, so re-running a day or a backfill
   changes nothing. CI checks that a full refresh and an incremental run give the same checksums.
-- **Nothing is overwritten.** Every API response lands unchanged in S3, and every ECB revision stays in `raw`.
-- **Tested.** `dbt build` passes on the full history: 266 nodes (233 data tests, 6 dbt unit tests with
-  hand-checked treasury figures), no errors, one warning (see below). 136 unit tests run offline, with saved
-  real API responses in place of the live API.
+- **Nothing is overwritten.** Every API response lands unchanged in SeaweedFS (S3-compatible storage that runs in
+  Docker, not AWS), and every ECB revision stays in `raw`.
+- **Tested.** `dbt build` passes on the full history: 271 nodes (236 data tests, 8 dbt unit tests), no errors, one
+  warning (see below). 137 Python unit tests run offline, with saved real API responses in place of the live API.
 - **Watched.** After `dbt build`, the DAG's `check_fx_limits` task logs a warning for every currency whose FX
   loss is over its limit (`make fx-limits` runs it by hand).
 
@@ -113,12 +114,12 @@ Source: [ECB Data Portal](https://data.ecb.europa.eu/), free and without an API 
 
 | Dataset | Content | Since | Rows |
 |---|---|---|---|
-| EXR | Daily reference rates for USD, GBP, CHF, JPY, CNY, SEK, NOK, PLN, CAD, AUD | 2015 | 30,450 |
-| EST | €STR rate and volume | 2019 | 3,662 |
-| FM | Deposit facility, main refinancing (fixed and minimum bid) and marginal lending rates | 1999 | 27,539 |
-| HICP | Euro-area inflation, annual rate | 2015 | 142 |
+| EXR | Daily reference rates for USD, GBP, CHF, JPY, CNY, SEK, NOK, PLN, CAD, AUD | 2015 | 30,680 |
+| EST | €STR rate and volume | 2019 | 3,706 |
+| FM | Deposit facility, main refinancing (fixed and minimum bid) and marginal lending rates | 1999 | 30,672 |
+| HICP | Euro-area inflation, annual rate | 2015 | 143 |
 
-Rows are from the first full load, as logged in `ops.pipeline_runs`.
+Rows are from the full load of 28 December 2026.
 
 Treasury questions Q5 to Q8 add four small **synthetic** seed files for the fictional Acme Trading GmbH
 (`dbt/ecb_warehouse/seeds/`): `open_invoices` (11 invoices in 7 currencies), `fx_limits` (loss limit per
@@ -248,8 +249,7 @@ Idempotency checks measured on 24 November 2026, run time on 18 December 2026, w
 **Run time** (`make benchmark`, 18 Dec 2026): median 60.7 s, from 30.1 s to 188.4 s, over the five most recent
 incremental runs (11-18 Dec 2026, scheduled and manual, some loading new data), on a Windows 11 laptop with
 Docker Desktop. That is the fixed cost of a daily run: API checks, loads, `dbt build`, the freshness check and
-the FX limit check. The page footer shows the same figure from
-`marts.mart_pipeline_run_stats`.
+the FX limit check.
 
 </details>
 

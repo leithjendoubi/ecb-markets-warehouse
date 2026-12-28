@@ -1,0 +1,59 @@
+# Builds the public dashboard page from scratch: full history from the ECB API -> SeaweedFS -> Postgres -> dbt build
+# (all tests) -> scripts/build_site.py. The result is pushed to the branch refresh/public-page; publishing stays a
+# deliberate step: merge that branch into main (docs/runbook.md, ADR 0009). The daily pipeline itself runs in Airflow.
+name: Public page
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [site/**, scripts/build_site.py, .github/workflows/public-page.yml]
+
+permissions:
+  contents: write   # only to push the branch refresh/public-page
+
+concurrency:
+  group: public-page
+
+jobs:
+  build-page:
+    name: Build the page from live ECB data
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - name: start Postgres and SeaweedFS
+        run: |
+          cp .env.example .env
+          bash scripts/ci/start_postgres.sh page-postgres "" 5432
+          docker compose up -d --wait seaweedfs
+      - name: load the full history, build the warehouse, render the page
+        env:
+          DBT_PROFILES_DIR: dbt/ecb_warehouse
+          DBT_TARGET_PATH: /tmp/dbt-target
+          DBT_LOG_PATH: /tmp/dbt-logs
+          DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+        run: |
+          set -a; source .env; set +a
+          python -m ecb_ingest.cli ensure-bucket
+          for dataset in exr est fm hicp; do
+            load_id=$(python -m ecb_ingest.cli extract --dataset "$dataset" --run-id "page-$GITHUB_RUN_ID" \
+              | tail -n 1 | python -c "import json, sys; print(json.load(sys.stdin)['load_id'])")
+            python -m ecb_ingest.cli load --dataset "$dataset" --load-id "$load_id" --run-id "page-$GITHUB_RUN_ID"
+          done
+          dbt --no-use-colors build --project-dir dbt/ecb_warehouse
+          python scripts/build_site.py --out docs/site/index.html --dbt-target "$DBT_TARGET_PATH"
+      - name: push the page to refresh/public-page
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C refresh/public-page
+          git add docs/site/index.html
+          git commit -m "chore: refresh the public page"
+          git push --force origin refresh/public-page

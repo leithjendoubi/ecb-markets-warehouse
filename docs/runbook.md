@@ -137,10 +137,12 @@ and `marts` need built marts and run in CI after `dbt build`.
 that refuses to commit `.env`. `tests/fixtures/` is excluded (real API responses are kept byte-for-byte).
 
 ## Public dashboard page (GitHub Pages)
-Live at https://leithjendoubi.github.io/ecb-markets-warehouse/site/ (Pages source: branch `main`, folder `/docs`;
+Published at https://leithjendoubi.github.io/ecb-markets-warehouse/site/ (Pages source: branch `main`, folder `/docs`;
 `docs/.nojekyll` is not needed because nothing under `docs/` starts with `_`).
 - `make site`: builds `docs/site/index.html` from the marts as the read-only user (inside the stack; includes
   `dbt parse` so the test count is current). Commit the file to publish it; GitHub Pages serves `main` / `docs`.
 - `make site-screenshots`: `docs/img/site-desktop.png` (1280 px) and `docs/img/site-mobile.png` (390 px).
+- Without the local stack: run the "Public page" workflow in the Actions tab. It loads the full history from the ECB,
+  runs `dbt build` and pushes the new page to the branch `refresh/public-page`; merge that branch to publish it.
 - The page is a snapshot: refresh it after a DAG run with `make site` and a commit. GitHub Pages redeploys on
   every push to `main` (about a minute; see the "pages build and deployment" workflow in the Actions tab).

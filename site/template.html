@@ -162,7 +162,7 @@
   <header class="top">
     <div>
       <h1>ECB Markets Monitor</h1>
-      <p class="subtitle">Daily view of euro exchange rates, ECB interest rates and euro-area inflation · Data as of <span class="asof" id="asof"></span></p>
+      <p class="subtitle">Euro exchange rates, ECB interest rates and euro-area inflation · Snapshot, data as of <span class="asof" id="asof"></span></p>
     </div>
     <div class="source">
       <div>Source: <a href="https://data.ecb.europa.eu/">European Central Bank</a></div>
@@ -763,13 +763,13 @@
   /* ---------------------------------------------------------------- Footer */
   function renderFooter() {
     var B = D.build || {}, flow = document.getElementById("flow");
-    var steps = ["ECB Data Portal", "S3 raw landing", "PostgreSQL",
+    var steps = ["ECB Data Portal", "Raw landing (SeaweedFS, S3 API)", "PostgreSQL",
       "dbt" + (isNum(B.dbt_tests) ? " (" + B.dbt_tests + " tests)" : ""), "this page"];
     steps.forEach(function (s, i) {
       if (i) flow.appendChild(el("li", { "class": "arrow", "aria-hidden": "true", text: "→" }));
       flow.appendChild(el("li", { text: s }));
     });
-    flow.appendChild(el("li", { "class": "arrow", text: "orchestrated by Airflow" }));
+    flow.appendChild(el("li", { "class": "arrow", text: "run daily by Airflow on the local stack" }));
     var run = isNum(B.median_run_s) ? " Median daily pipeline run: " + fmtNum(B.median_run_s, 1) + " s (last " + B.runs_measured + " runs)." : "";
     document.getElementById("built").textContent = "Page built " + fmtDate(D.built_at) + ", " + D.built_at.slice(11, 16) + " UTC." + run;
   }
